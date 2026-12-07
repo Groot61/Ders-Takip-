@@ -1,4 +1,3 @@
-
 name: Android APK
 
 "on":
@@ -6,6 +5,7 @@ name: Android APK
   push:
     branches:
       - main
+      - ders-takip-2-ui
 
 jobs:
   build:
