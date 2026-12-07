@@ -29,13 +29,13 @@ class MainActivity : Activity() {
     private var pomodoroRemaining = 0L
     private var pomodoroRunning = false
 
-    private val bg = Color.rgb(32, 35, 41)
-    private val card = Color.rgb(48, 52, 59)
-    private val card2 = Color.rgb(39, 43, 49)
-    private val accent = Color.rgb(182, 92, 101)
-    private val textColor = Color.rgb(235, 236, 238)
-    private val muted = Color.rgb(169, 174, 182)
-    private val green = Color.rgb(165, 184, 157)
+    private val bg = Color.rgb(16, 28, 45)
+    private val card = Color.rgb(27, 45, 69)
+    private val card2 = Color.rgb(32, 54, 80)
+    private val accent = Color.rgb(71, 125, 187)
+    private val textColor = Color.rgb(234, 242, 252)
+    private val muted = Color.rgb(168, 188, 211)
+    private val green = Color.rgb(165, 198, 176)
 
     private lateinit var root: LinearLayout
     private lateinit var content: LinearLayout
@@ -76,7 +76,7 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER
             setTextColor(textColor)
             typeface = Typeface.DEFAULT_BOLD
-            background = rounded(if (primary) accent else card, 15)
+            background = rounded(if (primary) accent else card2, 15)
             setPadding(dp(14), dp(14), dp(14), dp(14))
             setOnClickListener { onClick() }
         }
@@ -92,19 +92,34 @@ class MainActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        titleView = label("Ders Takip", 22f, textColor, true)
-        header.addView(titleView, LinearLayout.LayoutParams(0, dp(52), 1f))
+        val brand = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val logo = ImageView(this).apply {
+            setImageResource(R.drawable.ic_study_logo)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+        }
+        brand.addView(logo, LinearLayout.LayoutParams(dp(42), dp(42)))
+        val brandText = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(11), 0, 0, 0)
+        }
+        titleView = label("Ders Takip", 21f, textColor, true)
+        brandText.addView(titleView)
+        brandText.addView(label("PLANLA  •  ODAKLAN  •  GELİŞ", 9f, muted, true))
+        brand.addView(brandText)
+        header.addView(brand, LinearLayout.LayoutParams(0, dp(54), 1f))
         val settings = TextView(this).apply {
             text = "⚙"
-            textSize = 26f
+            textSize = 23f
             gravity = Gravity.CENTER
-            setTextColor(muted)
-            setOnClickListener {
-                currentTab = Tab.STATS
-                renderSettingsDialog()
-            }
+            setTextColor(Color.rgb(143, 196, 245))
+            background = rounded(card2, 16)
+            setOnClickListener { renderSettingsDialog() }
         }
-        header.addView(settings, LinearLayout.LayoutParams(dp(48), dp(48)))
+        header.addView(settings, LinearLayout.LayoutParams(dp(46), dp(46)))
         root.addView(header)
 
         val scroll = ScrollView(this).apply {
@@ -143,7 +158,7 @@ class MainActivity : Activity() {
             }
         }
         val active = currentTab == tab
-        item.addView(label(symbol, 20f, if (active) accent else muted, true).apply {
+        item.addView(label(symbol, 20f, if (active) Color.rgb(143, 196, 245) else muted, true).apply {
             gravity = Gravity.CENTER
         })
         item.addView(label(caption, 10f, if (active) textColor else muted, active).apply {
