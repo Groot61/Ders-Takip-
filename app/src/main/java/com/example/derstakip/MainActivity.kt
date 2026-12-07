@@ -21,6 +21,7 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+import org.json.JSONArray
 
 class MainActivity : Activity() {
 
@@ -583,6 +584,10 @@ class MainActivity : Activity() {
         val percent = if (goals.isEmpty()) 0 else done * 100 / goals.size
         val todayTracked = getTrackedMillis(Date())
         val weekTracked = getWeeklyTrackedMillis()
+        val todayFocus = getPomodoroFocusMillis(Date())
+        val weekFocus = getWeeklyPomodoroFocusMillis()
+        val completedSessions = prefs.getInt("pomodoro_completed_sessions", 0)
+        val todaySessions = prefs.getInt("pomodoro_sessions_" + dayKey(), 0)
 
         content.addView(label("GELİŞİMİN", 12f, Color.rgb(143, 196, 245), true))
         addGap(content, 5)
@@ -609,8 +614,27 @@ class MainActivity : Activity() {
         timeCard.addView(label(formatDuration(weekTracked), 28f, Color.rgb(143, 196, 245), true))
         timeCard.addView(label("Ders uygulamasında toplam takip süresi", 12f, muted))
         content.addView(timeCard)
+        addGap(content, 12)
+        val focusCard = addCard()
+        focusCard.addView(label("POMODORO ODAK İSTATİSTİKLERİ", 11f, muted, true))
+        addGap(focusCard, 8)
+        val focusRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val todayFocusCard = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        todayFocusCard.addView(label(formatDuration(todayFocus), 24f, Color.rgb(143, 196, 245), true))
+        todayFocusCard.addView(label("Bugünkü odak süresi", 11f, muted))
+        val sessionsCard = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        sessionsCard.addView(label("$todaySessions", 24f, textColor, true))
+        sessionsCard.addView(label("Bugünkü seans", 11f, muted))
+        focusRow.addView(todayFocusCard, LinearLayout.LayoutParams(0, -2, 1f))
+        focusRow.addView(sessionsCard, LinearLayout.LayoutParams(0, -2, 1f))
+        focusCard.addView(focusRow)
+        addGap(focusCard, 8)
+        focusCard.addView(label("Son 7 gün: " + formatDuration(weekFocus), 12f, muted))
+        focusCard.addView(label("Toplam tamamlanan seans: $completedSessions", 12f, muted))
+        content.addView(focusCard)
+        addGap(content, 12)
+        renderWeeklyActivityChart()
         addGap(content, 14)
-
         val goalCard = addCard()
         goalCard.addView(label("BUGÜNÜN HEDEF BAŞARISI", 11f, muted, true))
         addGap(goalCard, 8)
@@ -626,7 +650,8 @@ class MainActivity : Activity() {
         goalCard.addView(label("$done hedef tamamlandı · $remaining hedef bekliyor", 12f, muted))
         content.addView(goalCard)
         addGap(content, 14)
-
+        renderGoalHistory()
+        addGap(content, 14)
         val note = addCard()
         note.addView(label("SÜRE TAKİBİ NASIL ÇALIŞIR?", 12f, muted, true))
         addGap(note, 7)
@@ -676,7 +701,7 @@ class MainActivity : Activity() {
 
         repeat(7) {
             val date = start.time
-            val dayGoals = prefs.getStringSet(goalsPreferenceKey(date), emptySet()) ?: emptySet()
+            val dayGoals = getGoalsForDate(date)
             val dayDone = dayGoals.count { it.startsWith("1|") }
             planned += dayGoals.size
             completed += dayDone
@@ -719,6 +744,85 @@ class MainActivity : Activity() {
     private fun getTrackedMillis(date: Date): Long {
         val day = SimpleDateFormat("yyyyMMdd", Locale.US).format(date)
         return prefs.getLong("tracked_ms_$day", 0L)
+    }
+
+    private fun getPomodoroFocusMillis(date: Date): Long =
+        prefs.getLong("pomodoro_focus_ms_" + dayKey(date), 0L)
+
+    private fun getWeeklyPomodoroFocusMillis(): Long {
+        val calendar = Calendar.getInstance()
+        var total = 0L
+        repeat(7) {
+            total += getPomodoroFocusMillis(calendar.time)
+            calendar.add(Calendar.DAY_OF_YEAR, -1)
+        }
+        return total
+    }
+
+    private fun recordPomodoroCompletion() {
+        val day = dayKey()
+        val duration = prefs.getInt("work_minutes", 45) * 60_000L
+        prefs.edit()
+            .putInt("pomodoro_completed_sessions", prefs.getInt("pomodoro_completed_sessions", 0) + 1)
+            .putInt("pomodoro_sessions_" + day, prefs.getInt("pomodoro_sessions_" + day, 0) + 1)
+            .putLong("pomodoro_focus_ms_" + day, getPomodoroFocusMillis(Date()) + duration)
+            .apply()
+    }
+
+    private fun renderWeeklyActivityChart() {
+        val card = addCard()
+        card.addView(label("SON 7 GÜNÜN ÇALIŞMA GRAFİĞİ", 11f, muted, true))
+        addGap(card, 10)
+        val dates = (6 downTo 0).map { offset ->
+            Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, -offset) }.time
+        }
+        val maxValue = dates.maxOfOrNull { maxOf(getTrackedMillis(it), getPomodoroFocusMillis(it)) }?.coerceAtLeast(1L) ?: 1L
+        val dayFormat = SimpleDateFormat("EE", Locale("tr", "TR"))
+        dates.forEach { date ->
+            val dayRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+            dayRow.addView(label(dayFormat.format(date).replaceFirstChar { it.uppercase(Locale("tr", "TR")) }, 11f, muted), LinearLayout.LayoutParams(dp(34), -2))
+            val bars = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            val tracked = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+                max = 1000
+                progress = ((getTrackedMillis(date).toDouble() / maxValue) * 1000).toInt()
+                progressTintList = ColorStateList.valueOf(Color.rgb(105, 166, 225))
+                progressBackgroundTintList = ColorStateList.valueOf(Color.rgb(48, 70, 96))
+            }
+            val focus = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+                max = 1000
+                progress = ((getPomodoroFocusMillis(date).toDouble() / maxValue) * 1000).toInt()
+                progressTintList = ColorStateList.valueOf(green)
+                progressBackgroundTintList = ColorStateList.valueOf(Color.rgb(48, 70, 96))
+            }
+            bars.addView(tracked, LinearLayout.LayoutParams(-1, dp(5)))
+            bars.addView(View(this), LinearLayout.LayoutParams(1, dp(3)))
+            bars.addView(focus, LinearLayout.LayoutParams(-1, dp(5)))
+            dayRow.addView(bars, LinearLayout.LayoutParams(0, dp(16), 1f))
+            card.addView(dayRow)
+            addGap(card, 7)
+        }
+        card.addView(label("Mavi: ders uygulaması takibi   Yeşil: Pomodoro odağı", 10f, muted))
+        content.addView(card)
+    }
+
+    private fun renderGoalHistory() {
+        val card = addCard()
+        card.addView(label("SON 7 GÜNÜN HEDEF GEÇMİŞİ", 11f, muted, true))
+        addGap(card, 8)
+        val calendar = Calendar.getInstance()
+        val dayFormat = SimpleDateFormat("EEE, d MMM", Locale("tr", "TR"))
+        repeat(7) {
+            val date = calendar.time
+            val items = getGoalsForDate(date)
+            val done = items.count { it.startsWith("1|") }
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+            row.addView(label(dayFormat.format(date).replaceFirstChar { it.uppercase(Locale("tr", "TR")) }, 13f, textColor), LinearLayout.LayoutParams(0, -2, 1f))
+            row.addView(label(done.toString() + "/" + items.size.toString(), 13f, if (items.isNotEmpty() && done == items.size) green else muted, true))
+            card.addView(row)
+            if (it != 6) addGap(card, 8)
+            calendar.add(Calendar.DAY_OF_YEAR, -1)
+        }
+        content.addView(card)
     }
 
     private fun getWeeklyTrackedMillis(): Long {
@@ -764,6 +868,7 @@ class MainActivity : Activity() {
             override fun onFinish() {
                 pomodoroRunning = false
                 if (!pomodoroIsBreak) {
+                    recordPomodoroCompletion()
                     pomodoroIsBreak = true
                     pomodoroRemaining = prefs.getInt("break_minutes", 10) * 60_000L
                     pomodoroPhaseLabel?.text = "MOLA ZAMANI"
@@ -984,19 +1089,36 @@ class MainActivity : Activity() {
         SimpleDateFormat("yyyyMMdd", Locale.US).format(date)
 
     private fun goalsPreferenceKey(date: Date = Date()): String =
-        "daily_goals_${dayKey(date)}"
+        "daily_goals_json_${dayKey(date)}"
+
+    private fun getGoalsForDate(date: Date): List<String> {
+        val key = goalsPreferenceKey(date)
+        val stored = prefs.all[key]
+        if (stored is String) {
+            return try {
+                val array = JSONArray(stored)
+                (0 until array.length()).map { array.getString(it) }
+            } catch (_: Exception) { emptyList() }
+        }
+        val legacyKey = "daily_goals_${dayKey(date)}"
+        val legacy = (prefs.all[legacyKey] as? Set<*>)?.filterIsInstance<String>() ?: emptyList()
+        if (legacy.isNotEmpty()) prefs.edit().putString(key, JSONArray(legacy).toString()).apply()
+        return legacy.sorted()
+    }
 
     private fun getGoals(): List<String> {
-        val key = goalsPreferenceKey()
-        if (!prefs.contains(key) && prefs.contains("daily_goals")) {
-            val legacy = prefs.getStringSet("daily_goals", emptySet())?.toSet() ?: emptySet()
-            prefs.edit().putStringSet(key, legacy).remove("daily_goals").apply()
+        val today = getGoalsForDate(Date())
+        if (today.isEmpty() && prefs.contains("daily_goals")) {
+            val legacy = (prefs.all["daily_goals"] as? Set<*>)?.filterIsInstance<String>() ?: emptyList()
+            if (legacy.isNotEmpty()) saveGoals(legacy)
+            prefs.edit().remove("daily_goals").apply()
+            return legacy.sorted()
         }
-        return prefs.getStringSet(key, emptySet())?.toList()?.sorted() ?: emptyList()
+        return today
     }
 
     private fun saveGoals(goals: List<String>) {
-        prefs.edit().putStringSet(goalsPreferenceKey(), goals.toSet()).apply()
+        prefs.edit().putString(goalsPreferenceKey(), JSONArray(goals).toString()).apply()
     }
 
     private fun getPreviousDay(): Date =
@@ -1007,7 +1129,7 @@ class MainActivity : Activity() {
         val key = goalsPreferenceKey(previous)
         val handledKey = "carry_handled_${dayKey(previous)}"
         val handled = prefs.getStringSet(handledKey, emptySet()) ?: emptySet()
-        return (prefs.getStringSet(key, emptySet()) ?: emptySet())
+        return getGoalsForDate(previous)
             .filter { it.startsWith("0|") && it !in handled }
             .sorted()
     }
@@ -1025,7 +1147,12 @@ class MainActivity : Activity() {
                 saveGoals(getGoals() + "0|$text")
                 Toast.makeText(this, "Hedef bugüne aktarıldı.", Toast.LENGTH_SHORT).show()
             }
-            "delete" -> Toast.makeText(this, "Eski hedef silindi.", Toast.LENGTH_SHORT).show()
+            "delete" -> {
+                val oldGoals = getGoalsForDate(previous).toMutableList()
+                oldGoals.remove(goal)
+                prefs.edit().putString(goalsPreferenceKey(previous), JSONArray(oldGoals).toString()).apply()
+                Toast.makeText(this, "Eski hedef silindi.", Toast.LENGTH_SHORT).show()
+            }
             "leave" -> Toast.makeText(this, "Hedef önceki günde bırakıldı.", Toast.LENGTH_SHORT).show()
         }
         renderTab()
