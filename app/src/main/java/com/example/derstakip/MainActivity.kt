@@ -14,6 +14,7 @@ import android.provider.Settings
 import android.view.Gravity
 import android.view.View
 import android.widget.*
+import android.net.Uri
 
 class MainActivity : Activity() {
 
