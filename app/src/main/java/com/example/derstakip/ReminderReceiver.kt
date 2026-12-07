@@ -6,6 +6,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.BroadcastReceiver
 import android.content.Intent
 import android.os.Build
 import androidx.core.app.NotificationCompat
@@ -20,6 +21,12 @@ class ReminderReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent?) {
         createChannel(context)
+        if (intent?.action == Intent.ACTION_BOOT_COMPLETED) {
+            val prefs = context.getSharedPreferences("study", Context.MODE_PRIVATE)
+            if (prefs.getBoolean("daily_reminder_enabled", false)) scheduleDaily(context)
+            scheduleWeekly(context)
+            return
+        }
         val prefs = context.getSharedPreferences("study", Context.MODE_PRIVATE)
         when (intent?.action) {
             ACTION_DAILY -> {
