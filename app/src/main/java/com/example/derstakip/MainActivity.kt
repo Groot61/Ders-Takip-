@@ -409,6 +409,7 @@ class MainActivity : Activity() {
                 addGap(content, 8)
             }
         }
+        renderCarryOverGoals()
         addGap(content, 5)
         content.addView(makeButton("+ Yeni hedef ekle", true) { showAddGoalDialog() })
         addGap(content, 10)
@@ -807,11 +808,90 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun getGoals(): List<String> =
-        prefs.getStringSet("daily_goals", emptySet())?.toList()?.sorted() ?: emptyList()
+    private fun dayKey(date: Date = Date()): String =
+        SimpleDateFormat("yyyyMMdd", Locale.US).format(date)
+
+    private fun goalsPreferenceKey(date: Date = Date()): String =
+        "daily_goals_${dayKey(date)}"
+
+    private fun getGoals(): List<String> {
+        val key = goalsPreferenceKey()
+        if (!prefs.contains(key) && prefs.contains("daily_goals")) {
+            val legacy = prefs.getStringSet("daily_goals", emptySet())?.toSet() ?: emptySet()
+            prefs.edit().putStringSet(key, legacy).remove("daily_goals").apply()
+        }
+        return prefs.getStringSet(key, emptySet())?.toList()?.sorted() ?: emptyList()
+    }
 
     private fun saveGoals(goals: List<String>) {
-        prefs.edit().putStringSet("daily_goals", goals.toSet()).apply()
+        prefs.edit().putStringSet(goalsPreferenceKey(), goals.toSet()).apply()
+    }
+
+    private fun getPreviousDay(): Date =
+        Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, -1) }.time
+
+    private fun getPreviousDayGoals(): List<String> {
+        val previous = getPreviousDay()
+        val key = goalsPreferenceKey(previous)
+        val handledKey = "carry_handled_${dayKey(previous)}"
+        val handled = prefs.getStringSet(handledKey, emptySet()) ?: emptySet()
+        return (prefs.getStringSet(key, emptySet()) ?: emptySet())
+            .filter { it.startsWith("0|") && it !in handled }
+            .sorted()
+    }
+
+    private fun handlePreviousGoal(goal: String, action: String) {
+        val previous = getPreviousDay()
+        val handledKey = "carry_handled_${dayKey(previous)}"
+        val handled = (prefs.getStringSet(handledKey, emptySet()) ?: emptySet()).toMutableSet()
+        handled.add(goal)
+        prefs.edit().putStringSet(handledKey, handled).apply()
+
+        when (action) {
+            "carry" -> {
+                val text = goal.substringAfter("|")
+                saveGoals(getGoals() + "0|$text")
+                Toast.makeText(this, "Hedef bugüne aktarıldı.", Toast.LENGTH_SHORT).show()
+            }
+            "delete" -> Toast.makeText(this, "Eski hedef silindi.", Toast.LENGTH_SHORT).show()
+            "leave" -> Toast.makeText(this, "Hedef önceki günde bırakıldı.", Toast.LENGTH_SHORT).show()
+        }
+        renderTab()
+    }
+
+    private fun renderCarryOverGoals() {
+        val pending = getPreviousDayGoals()
+        if (pending.isEmpty()) return
+
+        addGap(content, 14)
+        val carryCard = addCard()
+        carryCard.addView(label("DÜNDEN KALAN HEDEFLER", 11f, Color.rgb(143, 196, 245), true))
+        addGap(carryCard, 5)
+        carryCard.addView(label("Tamamlanmamış hedeflerin için bir karar ver.", 12f, muted))
+        pending.forEach { goal ->
+            addGap(carryCard, 10)
+            carryCard.addView(label(goal.substringAfter("|"), 14f, textColor, true))
+            addGap(carryCard, 6)
+            val actions = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            actions.addView(makeButton("Yarına aktar", true) {
+                handlePreviousGoal(goal, "carry")
+            }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(4) })
+            actions.addView(makeButton("Bugün bırak", false) {
+                handlePreviousGoal(goal, "leave")
+            }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginHorizontal = dp(4) })
+            actions.addView(makeButton("Sil", false) {
+                AlertDialog.Builder(this)
+                    .setMessage("Bu eski hedef silinsin mi?")
+                    .setNegativeButton("Vazgeç", null)
+                    .setPositiveButton("Sil") { _, _ -> handlePreviousGoal(goal, "delete") }
+                    .show()
+            }, LinearLayout.LayoutParams(0, -2, 0.65f).apply { marginStart = dp(4) })
+            carryCard.addView(actions)
+        }
+        content.addView(carryCard)
     }
 
     private fun showAddGoalDialog() {
