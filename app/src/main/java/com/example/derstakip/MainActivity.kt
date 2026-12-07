@@ -622,7 +622,87 @@ class MainActivity : Activity() {
         note.addView(label("Süre yalnızca seçtiğin ders uygulaması ekrandayken artar. Başka uygulamaya geçtiğinde 30 saniyelik dönüş süresi başlar; geri dönmezsen takip durur.", 13f, muted))
         content.addView(note)
         addGap(content, 14)
+
+        val reviewCard = addCard()
+        reviewCard.addView(label("HAFTALIK DEĞERLENDİRME", 11f, muted, true))
+        addGap(reviewCard, 6)
+        reviewCard.addView(label("Hedeflerini, tamamladıklarını ve ders süreni haftalık olarak gözden geçir.", 13f, muted))
+        addGap(reviewCard, 10)
+        reviewCard.addView(makeButton("Haftalık özeti aç", true) { showWeeklyReview() })
+        content.addView(reviewCard)
+        addGap(content, 14)
         content.addView(makeButton("Günlük hedeflerime git", false) { currentTab = Tab.PLAN; renderTab() })
+    }
+
+    private fun getReviewSunday(): Calendar {
+        val now = Calendar.getInstance()
+        val sunday = (now.clone() as Calendar).apply {
+            set(Calendar.DAY_OF_WEEK, Calendar.SUNDAY)
+            set(Calendar.HOUR_OF_DAY, 19)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+            if (timeInMillis > now.timeInMillis) add(Calendar.WEEK_OF_YEAR, -1)
+        }
+        return sunday
+    }
+
+    private fun showWeeklyReview() {
+        val sunday = getReviewSunday()
+        val start = (sunday.clone() as Calendar).apply {
+            add(Calendar.DAY_OF_YEAR, -6)
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+        val dateLabel = SimpleDateFormat("d MMM", Locale("tr", "TR"))
+        val dayLabel = SimpleDateFormat("EEE", Locale("tr", "TR"))
+        var planned = 0
+        var completed = 0
+        var tracked = 0L
+        val dailyLines = mutableListOf<String>()
+
+        repeat(7) {
+            val date = start.time
+            val dayGoals = prefs.getStringSet(goalsPreferenceKey(date), emptySet()) ?: emptySet()
+            val dayDone = dayGoals.count { it.startsWith("1|") }
+            planned += dayGoals.size
+            completed += dayDone
+            tracked += getTrackedMillis(date)
+            dailyLines.add(dayLabel.format(date).replaceFirstChar { it.uppercase(Locale("tr", "TR")) } +
+                ": " + dayDone + "/" + dayGoals.size + " hedef")
+            start.add(Calendar.DAY_OF_YEAR, 1)
+        }
+
+        val unfinished = planned - completed
+        val percent = if (planned == 0) 0 else completed * 100 / planned
+        val periodStart = (sunday.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, -6) }.time
+        val period = dateLabel.format(periodStart) + " – " + dateLabel.format(sunday.time)
+        val summary = "HAFTA: " + period +
+            "\n\nPlanlanan hedef: " + planned +
+            "\nTamamlanan hedef: " + completed +
+            "\nTamamlanmayan hedef: " + unfinished +
+            "\nBaşarı oranı: " + percent + "%" +
+            "\nDers uygulamasında geçirilen süre: " + formatDuration(tracked) +
+            "\n\nGÜNLÜK ÖZET\n" + dailyLines.joinToString("\n") +
+            "\n\nTamamlanmayan hedeflerini yeni haftaya aktarabilir veya planını güncelleyebilirsin."
+
+        AlertDialog.Builder(this)
+            .setTitle("Haftalık değerlendirmen")
+            .setMessage(summary)
+            .setPositiveButton("Tamam", null)
+            .show()
+    }
+
+    private fun maybeShowWeeklyReview() {
+        val now = Calendar.getInstance()
+        val sunday = getReviewSunday()
+        if (now.timeInMillis < sunday.timeInMillis) return
+        val key = "weekly_review_shown_" + dayKey(sunday.time)
+        if (prefs.getBoolean(key, false)) return
+        prefs.edit().putBoolean(key, true).apply()
+        showWeeklyReview()
     }
 
     private fun getTrackedMillis(date: Date): Long {
@@ -985,7 +1065,10 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        if (::content.isInitialized) renderTab()
+        if (::content.isInitialized) {
+            renderTab()
+            maybeShowWeeklyReview()
+        }
     }
 
     override fun onDestroy() {
