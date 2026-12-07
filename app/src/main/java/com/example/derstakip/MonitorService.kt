@@ -110,9 +110,9 @@ class MonitorService : Service() {
             gravity = Gravity.CENTER
             setPadding(dp(20), dp(18), dp(20), dp(20))
             background = GradientDrawable().apply {
-                setColor(Color.rgb(35, 38, 44))
+                setColor(Color.rgb(27, 45, 69))
                 cornerRadius = dp(22).toFloat()
-                setStroke(dp(1), Color.rgb(100, 76, 81))
+                setStroke(dp(1), Color.rgb(71, 125, 187))
             }
         }
 
@@ -143,7 +143,7 @@ class MonitorService : Service() {
         val message = TextView(this).apply {
             text = "DERSE DÖN!"
             textSize = 26f
-            setTextColor(Color.rgb(205, 125, 132))
+            setTextColor(Color.rgb(143, 196, 245))
             setTypeface(null, Typeface.BOLD)
             gravity = Gravity.CENTER
             setPadding(0, dp(12), 0, dp(8))
@@ -170,7 +170,7 @@ class MonitorService : Service() {
             gravity = Gravity.CENTER
             setPadding(dp(16), dp(14), dp(16), dp(14))
             background = GradientDrawable().apply {
-                setColor(Color.rgb(139, 69, 77))
+                setColor(Color.rgb(71, 125, 187))
                 cornerRadius = dp(14).toFloat()
             }
             setOnClickListener {
@@ -207,7 +207,7 @@ class MonitorService : Service() {
             windowManager?.addView(layout, params)
             overlayView = layout
             countdownText = timer
-            playWarningSound()
+            SoundEffects.play(this, "warning")
             vibrate()
         } catch (_: Exception) {
             overlayView = null
@@ -221,30 +221,6 @@ class MonitorService : Service() {
         } catch (_: Exception) { }
         overlayView = null
         countdownText = null
-    }
-
-    private fun playWarningSound() {
-        val prefs = getSharedPreferences("study", MODE_PRIVATE)
-        if (!prefs.getBoolean("sound_enabled", true)) return
-        val tone = ToneGenerator(AudioManager.STREAM_NOTIFICATION, 80)
-        when (prefs.getInt("warning_sound", 0)) {
-            0 -> {
-                tone.startTone(ToneGenerator.TONE_PROP_BEEP, 300)
-                handler.postDelayed({ tone.release() }, 500)
-            }
-            1 -> {
-                tone.startTone(ToneGenerator.TONE_PROP_ACK, 150)
-                handler.postDelayed({
-                    tone.startTone(ToneGenerator.TONE_PROP_ACK, 150)
-                    handler.postDelayed({ tone.release() }, 300)
-                }, 250)
-            }
-            2 -> {
-                tone.startTone(ToneGenerator.TONE_PROP_PROMPT, 500)
-                handler.postDelayed({ tone.release() }, 700)
-            }
-            else -> tone.release()
-        }
     }
 
     private fun vibrate() {
@@ -261,6 +237,7 @@ class MonitorService : Service() {
 
     private fun stopTracking() {
         getSharedPreferences("study", MODE_PRIVATE).edit().putBoolean("running", false).apply()
+        SoundEffects.play(this, "tracking_stopped")
         removeOverlay()
         handler.removeCallbacks(monitor)
         if (Build.VERSION.SDK_INT >= 24) stopForeground(STOP_FOREGROUND_REMOVE)
