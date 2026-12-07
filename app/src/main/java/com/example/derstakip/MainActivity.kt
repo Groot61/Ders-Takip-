@@ -353,6 +353,8 @@ class MainActivity : Activity() {
         content.addView(overview)
         addGap(content, 14)
 
+        renderWeeklySchedule()
+
         val heading = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         heading.addView(label("HEDEFLERİN", 12f, muted, true), LinearLayout.LayoutParams(0, -2, 1f))
         heading.addView(label("${goals.size} KAYIT", 10f, muted, true))
@@ -414,6 +416,69 @@ class MainActivity : Activity() {
         content.addView(makeButton("+ Yeni hedef ekle", true) { showAddGoalDialog() })
         addGap(content, 10)
         content.addView(label("Hedefleri tamamladıkça yanlarındaki kutucuğu işaretleyebilirsin.", 12f, muted))
+    }
+
+    private fun renderWeeklySchedule() {
+        content.addView(label("HAFTALIK PROGRAM", 12f, Color.rgb(143, 196, 245), true))
+        addGap(content, 8)
+        val scheduleCard = addCard()
+        val days = listOf("Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma", "Cumartesi", "Pazar")
+        days.forEachIndexed { index, day ->
+            val key = "weekly_plan_" + (index + 1)
+            val plan = prefs.getString(key, "")?.trim().orEmpty()
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(0, dp(9), 0, dp(9))
+                setOnClickListener { showWeeklyPlanEditor(index, day) }
+            }
+            val details = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            details.addView(label(day, 14f, textColor, true))
+            addGap(details, 3)
+            details.addView(label(if (plan.isBlank()) "Henüz plan eklenmedi" else plan.replace("\n", " · "), 12f, if (plan.isBlank()) muted else Color.rgb(211, 228, 246)))
+            row.addView(details, LinearLayout.LayoutParams(0, -2, 1f))
+            row.addView(label("DÜZENLE  ›", 10f, Color.rgb(143, 196, 245), true))
+            scheduleCard.addView(row)
+            if (index != days.lastIndex) {
+                val divider = View(this).apply { setBackgroundColor(Color.rgb(48, 70, 96)) }
+                scheduleCard.addView(divider, LinearLayout.LayoutParams(-1, dp(1)))
+            }
+        }
+        content.addView(scheduleCard)
+        addGap(content, 14)
+    }
+
+    private fun showWeeklyPlanEditor(index: Int, day: String) {
+        val key = "weekly_plan_" + (index + 1)
+        val input = EditText(this).apply {
+            setText(prefs.getString(key, "") ?: "")
+            hint = "Örn. 09.00 Matematik\n11.00 Fizik\n14.00 Deneme"
+            setTextColor(textColor)
+            setHintTextColor(muted)
+            textSize = 15f
+            minLines = 4
+            gravity = Gravity.TOP or Gravity.START
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or
+                android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE or
+                android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+            background = rounded(card2, 12)
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+        }
+        AlertDialog.Builder(this)
+            .setTitle("$day programı")
+            .setView(input)
+            .setNegativeButton("İptal", null)
+            .setNeutralButton("Temizle") { _, _ ->
+                prefs.edit().remove(key).apply()
+                renderTab()
+            }
+            .setPositiveButton("Kaydet") { _, _ ->
+                val value = input.text.toString().trim()
+                if (value.isBlank()) prefs.edit().remove(key).apply()
+                else prefs.edit().putString(key, value).apply()
+                renderTab()
+            }
+            .show()
     }
 
     private fun renderPomodoro() {
