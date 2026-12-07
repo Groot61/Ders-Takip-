@@ -9,27 +9,26 @@ import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
 import android.view.Gravity
 import android.view.View
 import android.widget.*
-import android.net.Uri
 
 class MainActivity : Activity() {
 
     private lateinit var status: TextView
     private lateinit var appSpinner: Spinner
     private lateinit var soundSpinner: Spinner
-    private lateinit var soundCheck: CheckBox
 
     private var apps: List<Pair<String, String>> = emptyList()
 
-    private val bgColor = Color.rgb(12, 12, 15)
-    private val cardColor = Color.rgb(27, 27, 33)
-    private val redColor = Color.rgb(235, 30, 50)
-    private val whiteColor = Color.WHITE
-    private val grayColor = Color.rgb(175, 175, 185)
+    private val bg = Color.rgb(12, 12, 15)
+    private val card = Color.rgb(27, 27, 33)
+    private val red = Color.rgb(235, 30, 50)
+    private val white = Color.WHITE
+    private val gray = Color.rgb(175, 175, 185)
 
     private val prefs by lazy {
         getSharedPreferences("study", MODE_PRIVATE)
@@ -42,7 +41,7 @@ class MainActivity : Activity() {
         updateStatus()
     }
 
-    private fun rounded(color: Int, radius: Float = 22f) =
+    private fun rounded(color: Int, radius: Float = 20f) =
         GradientDrawable().apply {
             setColor(color)
             cornerRadius = radius * resources.displayMetrics.density
@@ -51,7 +50,7 @@ class MainActivity : Activity() {
     private fun makeText(
         value: String,
         size: Float,
-        color: Int = whiteColor,
+        color: Int = white,
         bold: Boolean = false
     ) = TextView(this).apply {
         text = value
@@ -60,14 +59,14 @@ class MainActivity : Activity() {
         if (bold) setTypeface(null, Typeface.BOLD)
     }
 
-    private fun addSpace(layout: LinearLayout, height: Int) {
+    private fun space(layout: LinearLayout, height: Int) {
         layout.addView(View(this), LinearLayout.LayoutParams(1, height))
     }
 
     private fun buildUi() {
 
         val scroll = ScrollView(this).apply {
-            setBackgroundColor(bgColor)
+            setBackgroundColor(bg)
             isFillViewport = true
         }
 
@@ -77,48 +76,40 @@ class MainActivity : Activity() {
             setPadding(24, 35, 24, 30)
         }
 
-        val logo = makeText("◉", 48f, redColor, true).apply {
-            gravity = Gravity.CENTER
-        }
+        layout.addView(
+            makeText("◉", 48f, red, true).apply {
+                gravity = Gravity.CENTER
+            }
+        )
 
-        val title = makeText("DERS TAKİP", 30f, whiteColor, true).apply {
-            gravity = Gravity.CENTER
-            letterSpacing = 0.08f
-        }
+        layout.addView(
+            makeText("DERS TAKİP", 30f, white, true).apply {
+                gravity = Gravity.CENTER
+                letterSpacing = 0.08f
+            }
+        )
 
-        val subtitle = makeText(
-            "Hedefine odaklan, başarını artır.",
-            14f,
-            grayColor
-        ).apply {
-            gravity = Gravity.CENTER
-        }
+        layout.addView(
+            makeText("Hedefine odaklan, başarını artır.", 14f, gray).apply {
+                gravity = Gravity.CENTER
+            }
+        )
 
-        layout.addView(logo)
-        layout.addView(title)
-        layout.addView(subtitle)
-
-        addSpace(layout, 28)
+        space(layout, 28)
 
         val statusCard = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(22, 22, 22, 22)
-            background = rounded(cardColor)
+            background = rounded(card)
         }
 
-        statusCard.addView(
-            makeText("ÇALIŞMA DURUMU", 12f, grayColor, true)
-        )
+        statusCard.addView(makeText("ÇALIŞMA DURUMU", 12f, gray, true))
 
-        status = makeText("Takip kapalı", 23f, grayColor, true)
+        status = makeText("Takip kapalı", 23f, gray, true)
         statusCard.addView(status)
 
         statusCard.addView(
-            makeText(
-                "Ders uygulamandan ayrıldığında seni uyaracağım.",
-                14f,
-                grayColor
-            )
+            makeText("Ders uygulamandan ayrıldığında seni uyaracağım.", 14f, gray)
         )
 
         layout.addView(
@@ -129,39 +120,30 @@ class MainActivity : Activity() {
             )
         )
 
-        addSpace(layout, 25)
+        space(layout, 25)
 
-        layout.addView(
-            makeText("DERS UYGULAMASI", 15f, whiteColor, true)
-        )
-
-        addSpace(layout, 8)
+        layout.addView(makeText("DERS UYGULAMASI", 15f, white, true))
+        space(layout, 8)
 
         appSpinner = Spinner(this).apply {
-            background = rounded(cardColor, 14f)
+            background = rounded(card, 14f)
             setPadding(12, 8, 12, 8)
         }
 
         layout.addView(
             appSpinner,
             LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                55
+                LinearLayout.LayoutParams.MATCH_PARENT, 55
             )
         )
 
-        addSpace(layout, 22)
+        space(layout, 22)
 
-        // UYARI SESİ
-
-        layout.addView(
-            makeText("UYARI SESİ", 15f, whiteColor, true)
-        )
-
-        addSpace(layout, 8)
+        layout.addView(makeText("UYARI SESİ", 15f, white, true))
+        space(layout, 8)
 
         soundSpinner = Spinner(this).apply {
-            background = rounded(cardColor, 14f)
+            background = rounded(card, 14f)
             setPadding(12, 8, 12, 8)
         }
 
@@ -181,93 +163,70 @@ class MainActivity : Activity() {
 
         soundSpinner.onItemSelectedListener =
             object : AdapterView.OnItemSelectedListener {
-
                 override fun onItemSelected(
                     parent: AdapterView<*>?,
                     view: View?,
                     position: Int,
                     id: Long
                 ) {
-                    prefs.edit()
-                        .putInt("warning_sound", position)
-                        .apply()
+                    prefs.edit().putInt("warning_sound", position).apply()
                 }
 
-                override fun onNothingSelected(
-                    parent: AdapterView<*>?
-                ) {}
+                override fun onNothingSelected(parent: AdapterView<*>?) {}
             }
 
         layout.addView(
             soundSpinner,
             LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                55
+                LinearLayout.LayoutParams.MATCH_PARENT, 55
             )
         )
 
-        soundCheck = CheckBox(this).apply {
+        val soundCheck = CheckBox(this).apply {
             text = "Uyarı sesini etkinleştir"
-            setTextColor(whiteColor)
-            buttonTintList = android.content.res.ColorStateList.valueOf(redColor)
+            setTextColor(white)
+            buttonTintList =
+                android.content.res.ColorStateList.valueOf(red)
 
             isChecked = prefs.getBoolean("sound_enabled", true)
 
             setOnCheckedChangeListener { _, checked ->
-                prefs.edit()
-                    .putBoolean("sound_enabled", checked)
-                    .apply()
+                prefs.edit().putBoolean("sound_enabled", checked).apply()
             }
         }
 
         layout.addView(soundCheck)
-
-        addSpace(layout, 20)
-
-        // BAŞLAT
+        space(layout, 20)
 
         val start = Button(this).apply {
             text = "▶   DERSE BAŞLA"
             textSize = 16f
-            setTextColor(whiteColor)
+            setTextColor(white)
             isAllCaps = false
-            background = rounded(redColor, 18f)
-
-            setOnClickListener {
-                startMonitoring()
-            }
+            background = rounded(red, 18f)
+            setOnClickListener { startMonitoring() }
         }
 
         layout.addView(
             start,
             LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                60
+                LinearLayout.LayoutParams.MATCH_PARENT, 60
             )
         )
 
-        addSpace(layout, 10)
-
-        // DURDUR
+        space(layout, 10)
 
         val stop = Button(this).apply {
             text = "■   DERSİ BİTİR"
             textSize = 15f
-            setTextColor(whiteColor)
+            setTextColor(white)
             isAllCaps = false
-            background = rounded(cardColor, 18f)
+            background = rounded(card, 18f)
 
             setOnClickListener {
-                prefs.edit()
-                    .putBoolean("running", false)
-                    .apply()
-
-                stopService(
-                    Intent(this@MainActivity, MonitorService::class.java)
-                )
-
+                prefs.edit().putBoolean("running", false).apply()
+                stopService(Intent(this@MainActivity, MonitorService::class.java))
                 updateStatus()
-
                 Toast.makeText(
                     this@MainActivity,
                     "Ders takibi bitirildi.",
@@ -279,21 +238,18 @@ class MainActivity : Activity() {
         layout.addView(
             stop,
             LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                55
+                LinearLayout.LayoutParams.MATCH_PARENT, 55
             )
         )
 
-        addSpace(layout, 20)
-
-        // İZİN AYARLARI
+        space(layout, 20)
 
         val permission = Button(this).apply {
-            text = "⚙   KULLANIM İZNİ AYARLARI"
+            text = "⚙   İZİN AYARLARI"
             textSize = 13f
-            setTextColor(whiteColor)
+            setTextColor(white)
             isAllCaps = false
-            background = rounded(cardColor, 16f)
+            background = rounded(card, 16f)
 
             setOnClickListener {
                 startActivity(
@@ -305,21 +261,36 @@ class MainActivity : Activity() {
         layout.addView(
             permission,
             LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                52
+                LinearLayout.LayoutParams.MATCH_PARENT, 52
             )
         )
 
-        addSpace(layout, 28)
+        space(layout, 10)
+
+        val overlayPermission = Button(this).apply {
+            text = "EKRAN ÜZERİNDE GÖSTERME İZNİ"
+            textSize = 12f
+            setTextColor(white)
+            isAllCaps = false
+            background = rounded(card, 16f)
+
+            setOnClickListener {
+                openOverlaySettings()
+            }
+        }
 
         layout.addView(
-            makeText(
-                "DERS TAKİP  •  ODAKLAN VE BAŞAR",
-                11f,
-                grayColor
-            ).apply {
-                gravity = Gravity.CENTER
-            }
+            overlayPermission,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 52
+            )
+        )
+
+        space(layout, 28)
+
+        layout.addView(
+            makeText("DERS TAKİP  •  ODAKLAN VE BAŞAR", 11f, gray)
+                .apply { gravity = Gravity.CENTER }
         )
 
         scroll.addView(layout)
@@ -329,9 +300,7 @@ class MainActivity : Activity() {
     private fun loadApps() {
         val pm = packageManager
 
-        apps = pm.getInstalledApplications(
-            PackageManager.GET_META_DATA
-        )
+        apps = pm.getInstalledApplications(PackageManager.GET_META_DATA)
             .filter {
                 pm.getLaunchIntentForPackage(it.packageName) != null &&
                     it.packageName != packageName
@@ -355,8 +324,7 @@ class MainActivity : Activity() {
     }
 
     private fun hasUsagePermission(): Boolean {
-        val ops = getSystemService(Context.APP_OPS_SERVICE)
-                as AppOpsManager
+        val ops = getSystemService(Context.APP_OPS_SERVICE) as AppOpsManager
 
         return ops.checkOpNoThrow(
             AppOpsManager.OPSTR_GET_USAGE_STATS,
@@ -365,26 +333,45 @@ class MainActivity : Activity() {
         ) == AppOpsManager.MODE_ALLOWED
     }
 
+    private fun openOverlaySettings() {
+        if (Settings.canDrawOverlays(this)) {
+            Toast.makeText(this, "İzin zaten açık.", Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        startActivity(
+            Intent(
+                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                Uri.parse("package:$packageName")
+            )
+        )
+    }
+
     private fun startMonitoring() {
         if (apps.isEmpty()) {
-            Toast.makeText(
-                this,
-                "Uygulama bulunamadı.",
-                Toast.LENGTH_LONG
-            ).show()
+            Toast.makeText(this, "Uygulama bulunamadı.", Toast.LENGTH_LONG).show()
             return
         }
 
         if (!hasUsagePermission()) {
             Toast.makeText(
                 this,
-                "Önce kullanım iznini açmalısın.",
+                "Önce kullanım erişimi iznini aç.",
                 Toast.LENGTH_LONG
             ).show()
 
-            startActivity(
-                Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)
-            )
+            startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
+            return
+        }
+
+        if (!Settings.canDrawOverlays(this)) {
+            Toast.makeText(
+                this,
+                "Önce ekran üzerinde gösterme iznini aç.",
+                Toast.LENGTH_LONG
+            ).show()
+
+            openOverlaySettings()
             return
         }
 
@@ -424,13 +411,12 @@ class MainActivity : Activity() {
         }
 
         status.setTextColor(
-            if (running) Color.rgb(70, 220, 140)
-            else grayColor
+            if (running) Color.rgb(70, 220, 140) else gray
         )
     }
 
     override fun onResume() {
         super.onResume()
-        updateStatus()
+        if (::status.isInitialized) updateStatus()
     }
 }
