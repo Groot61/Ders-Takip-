@@ -388,7 +388,7 @@ class MainActivity : Activity() {
         val summary = addCard()
         summary.addView(label("HEDEF DURUMU", 12f, muted, true))
         addGap(summary, 8)
-        summary.addView(label("$done / ${goals.size} hedef tamamlandı", 22f, text, true))
+        summary.addView(label("$done / ${goals.size} hedef tamamlandı", 22f, textColor, true))
         content.addView(summary)
         addGap(content, 14)
         content.addView(makeButton("Ayarları aç", false) { renderSettingsDialog() })
@@ -506,7 +506,7 @@ class MainActivity : Activity() {
     private fun showAddGoalDialog() {
         val input = EditText(this).apply {
             hint = "Örn. Fonksiyonlar - 4 saat"
-            setTextColor(text)
+            setTextColor(textColor)
             setHintTextColor(muted)
         }
         AlertDialog.Builder(this)
