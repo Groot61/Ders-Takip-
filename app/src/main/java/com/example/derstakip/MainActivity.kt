@@ -275,6 +275,7 @@ class MainActivity : Activity() {
                         val updated = getGoals().toMutableList()
                         updated[index] = (if (checked) "1|" else "0|") + goalText
                         saveGoals(updated)
+                        if (checked) SoundEffects.play(this@MainActivity, "goal_done")
                         renderTab()
                     }
                 }
@@ -375,6 +376,7 @@ class MainActivity : Activity() {
     private fun startPomodoro(view: TextView) {
         if (pomodoroRemaining <= 0L) pomodoroRemaining = prefs.getInt("work_minutes", 45) * 60_000L
         pomodoroRunning = true
+        SoundEffects.play(this, "work_start")
         pomodoroTimer = object : CountDownTimer(pomodoroRemaining, 1000L) {
             override fun onTick(millisUntilFinished: Long) {
                 pomodoroRemaining = millisUntilFinished
@@ -384,6 +386,7 @@ class MainActivity : Activity() {
                 pomodoroRemaining = 0L
                 pomodoroRunning = false
                 view.text = "00:00"
+                SoundEffects.play(this@MainActivity, "break_start")
                 Toast.makeText(this@MainActivity, "Çalışma süresi tamamlandı. Mola verebilirsin.", Toast.LENGTH_LONG).show()
             }
         }.start()
@@ -424,14 +427,107 @@ class MainActivity : Activity() {
     }
 
     private fun showSoundSettings() {
-        val choices = arrayOf("Kısa bip", "Çift bip", "Uzun ton")
-        AlertDialog.Builder(this)
-            .setTitle("Uyarı sesi")
-            .setSingleChoiceItems(choices, prefs.getInt("warning_sound", 0)) { dialog, which ->
-                prefs.edit().putInt("warning_sound", which).apply()
-                dialog.dismiss()
+        val scroll = ScrollView(this)
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), dp(12))
+        }
+        scroll.addView(panel)
+
+        panel.addView(label("BİLDİRİM SESLERİ", 12f, muted, true))
+        addGap(panel, 6)
+        panel.addView(label("Ders akışındaki önemli anlar için sesleri ayrı ayrı ayarla.", 13f, muted))
+        addGap(panel, 14)
+
+        val master = Switch(this).apply {
+            text = "Sesleri etkinleştir"
+            setTextColor(textColor)
+            isChecked = prefs.getBoolean("sound_enabled", true)
+            setOnCheckedChangeListener { _, checked ->
+                prefs.edit().putBoolean("sound_enabled", checked).apply()
             }
-            .setNegativeButton("Kapat", null)
+        }
+        panel.addView(master)
+        addGap(panel, 8)
+
+        panel.addView(label("GENEL SES SEVİYESİ", 12f, muted, true))
+        val volumeText = label("${prefs.getInt("sound_volume", 65)}%", 13f, textColor, true)
+        panel.addView(volumeText)
+        val volume = SeekBar(this).apply {
+            max = 100
+            progress = prefs.getInt("sound_volume", 65)
+            progressTintList = ColorStateList.valueOf(Color.rgb(105, 166, 225))
+            thumbTintList = ColorStateList.valueOf(Color.rgb(143, 196, 245))
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(seekBar: SeekBar?, value: Int, fromUser: Boolean) {
+                    volumeText.text = "$value%"
+                    if (fromUser) prefs.edit().putInt("sound_volume", value).apply()
+                }
+                override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+                override fun onStopTrackingTouch(seekBar: SeekBar?) {}
+            })
+        }
+        panel.addView(volume)
+        addGap(panel, 12)
+
+        val events = listOf(
+            "warning" to "30 saniyelik derse dön uyarısı",
+            "work_start" to "Çalışma başlayınca",
+            "break_start" to "Mola başlayınca",
+            "break_end" to "Mola bitince",
+            "goal_done" to "Günlük hedef tamamlanınca",
+            "tracking_stopped" to "Takip durunca"
+        )
+        val tones = arrayOf("Yumuşak çift ton", "Yükselen ton", "Kısa ve net ton")
+        events.forEach { (key, title) ->
+            val eventCard = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                background = rounded(card, 14)
+                setPadding(dp(14), dp(10), dp(14), dp(10))
+            }
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            row.addView(label(title, 14f, textColor, true), LinearLayout.LayoutParams(0, -2, 1f))
+            val enabled = Switch(this).apply {
+                isChecked = prefs.getBoolean("sound_$key", true)
+                setOnCheckedChangeListener { _, checked ->
+                    prefs.edit().putBoolean("sound_$key", checked).apply()
+                }
+            }
+            row.addView(enabled)
+            eventCard.addView(row)
+
+            val spinner = Spinner(this).apply {
+                adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, tones)
+                setSelection(prefs.getInt("tone_$key", 0).coerceIn(0, tones.lastIndex))
+                onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+                    override fun onNothingSelected(parent: android.widget.AdapterView<*>?) {}
+                    override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) {
+                        prefs.edit().putInt("tone_$key", position).apply()
+                    }
+                }
+            }
+            eventCard.addView(spinner)
+            val preview = makeButton("Sesi dene", false) { SoundEffects.preview(this, key) }
+            eventCard.addView(preview)
+            panel.addView(eventCard)
+            addGap(panel, 8)
+        }
+
+        AlertDialog.Builder(this)
+            .setTitle("Ses ayarları")
+            .setView(scroll)
+            .setPositiveButton("Tamam", null)
+            .setNeutralButton("Varsayılana dön") { _, _ ->
+                val editor = prefs.edit().putBoolean("sound_enabled", true).putInt("sound_volume", 65)
+                events.forEach { (key, _) ->
+                    editor.putBoolean("sound_$key", true).putInt("tone_$key", 0)
+                }
+                editor.apply()
+                showSoundSettings()
+            }
             .show()
     }
 
@@ -485,6 +581,7 @@ class MainActivity : Activity() {
             return
         }
         prefs.edit().putBoolean("running", true).apply()
+        SoundEffects.play(this, "work_start")
         val intent = Intent(this, MonitorService::class.java)
         if (android.os.Build.VERSION.SDK_INT >= 26) startForegroundService(intent) else startService(intent)
         renderTab()
@@ -493,6 +590,7 @@ class MainActivity : Activity() {
 
     private fun stopMonitoring() {
         prefs.edit().putBoolean("running", false).apply()
+        SoundEffects.play(this, "tracking_stopped")
         stopService(Intent(this, MonitorService::class.java))
         renderTab()
         Toast.makeText(this, "Ders takibi durduruldu.", Toast.LENGTH_SHORT).show()
