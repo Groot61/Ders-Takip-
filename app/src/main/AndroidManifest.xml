@@ -18,6 +18,8 @@
     <application
         android:theme="@android:style/Theme.Material.Light.NoActionBar"
         android:label="Ders Takip"
+        android:icon="@drawable/ic_study_logo"
+        android:roundIcon="@drawable/ic_study_logo"
         android:allowBackup="false">
 
         <activity
