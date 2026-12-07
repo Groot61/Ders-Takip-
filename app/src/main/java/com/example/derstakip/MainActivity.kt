@@ -33,7 +33,7 @@ class MainActivity : Activity() {
     private val card = Color.rgb(48, 52, 59)
     private val card2 = Color.rgb(39, 43, 49)
     private val accent = Color.rgb(182, 92, 101)
-    private val text = Color.rgb(235, 236, 238)
+    private val textColor = Color.rgb(235, 236, 238)
     private val muted = Color.rgb(169, 174, 182)
     private val green = Color.rgb(165, 184, 157)
 
@@ -57,7 +57,7 @@ class MainActivity : Activity() {
             cornerRadius = dp(radius).toFloat()
         }
 
-    private fun label(value: String, size: Float = 14f, color: Int = text, bold: Boolean = false): TextView =
+    private fun label(value: String, size: Float = 14f, color: Int = textColor, bold: Boolean = false): TextView =
         TextView(this).apply {
             text = value
             textSize = size
@@ -74,7 +74,7 @@ class MainActivity : Activity() {
             text = caption
             textSize = 15f
             gravity = Gravity.CENTER
-            setTextColor(text)
+            setTextColor(textColor)
             typeface = Typeface.DEFAULT_BOLD
             background = rounded(if (primary) accent else card, 15)
             setPadding(dp(14), dp(14), dp(14), dp(14))
@@ -92,7 +92,7 @@ class MainActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        titleView = label("Ders Takip", 22f, text, true)
+        titleView = label("Ders Takip", 22f, textColor, true)
         header.addView(titleView, LinearLayout.LayoutParams(0, dp(52), 1f))
         val settings = TextView(this).apply {
             text = "⚙"
@@ -146,7 +146,7 @@ class MainActivity : Activity() {
         item.addView(label(symbol, 20f, if (active) accent else muted, true).apply {
             gravity = Gravity.CENTER
         })
-        item.addView(label(caption, 10f, if (active) text else muted, active).apply {
+        item.addView(label(caption, 10f, if (active) textColor else muted, active).apply {
             gravity = Gravity.CENTER
         })
         nav.addView(item, LinearLayout.LayoutParams(0, -1, 1f))
@@ -203,7 +203,7 @@ class MainActivity : Activity() {
         val appCard = addCard()
         appCard.addView(label("AKTİF DERS UYGULAMASI", 12f, muted, true))
         addGap(appCard, 8)
-        selectedAppView = label(targetName, 20f, text, true)
+        selectedAppView = label(targetName, 20f, textColor, true)
         appCard.addView(selectedAppView)
         addGap(appCard, 12)
         appCard.addView(makeButton("Ders uygulamasını değiştir", false) { openAppPicker() })
@@ -221,7 +221,7 @@ class MainActivity : Activity() {
         val goalCard = addCard()
         goalCard.addView(label("BUGÜNKÜ HEDEFLER", 12f, muted, true))
         addGap(goalCard, 8)
-        goalCard.addView(label(if (goals.isEmpty()) "Henüz hedef eklemedin." else "${goals.count { it.startsWith("1|") }} / ${goals.size} hedef tamamlandı", 17f, text, true))
+        goalCard.addView(label(if (goals.isEmpty()) "Henüz hedef eklemedin." else "${goals.count { it.startsWith("1|") }} / ${goals.size} hedef tamamlandı", 17f, textColor, true))
         addGap(goalCard, 10)
         goalCard.addView(makeButton("Hedeflerime git", false) {
             currentTab = Tab.PLAN
@@ -264,7 +264,7 @@ class MainActivity : Activity() {
                     }
                 }
                 line.addView(check)
-                line.addView(label(goalText, 15f, if (done) green else text, !done), LinearLayout.LayoutParams(0, -2, 1f))
+                line.addView(label(goalText, 15f, if (done) green else textColor, !done), LinearLayout.LayoutParams(0, -2, 1f))
                 val remove = TextView(this).apply {
                     text = "×"
                     textSize = 24f
@@ -322,7 +322,7 @@ class MainActivity : Activity() {
         timerCard.addView(label("ÇALIŞMA ZAMANLAYICISI", 12f, muted, true))
         addGap(timerCard, 12)
         if (pomodoroRemaining <= 0L) pomodoroRemaining = work * 60_000L
-        val timerText = label(formatTime(pomodoroRemaining), 42f, text, true)
+        val timerText = label(formatTime(pomodoroRemaining), 42f, textColor, true)
         timerText.gravity = Gravity.CENTER
         timerCard.addView(timerText)
         addGap(timerCard, 14)
