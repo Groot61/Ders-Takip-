@@ -16,6 +16,9 @@ import android.view.Gravity
 import android.view.WindowManager
 import android.widget.LinearLayout
 import android.widget.TextView
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import androidx.core.app.NotificationCompat
 
 class MonitorService : Service() {
@@ -26,6 +29,7 @@ class MonitorService : Service() {
     private var latestPackage: String? = null
     private var awaySince = 0L
     private var overlayDismissed = false
+    private var lastTickAt = 0L
     private var windowManager: WindowManager? = null
     private var overlayView: LinearLayout? = null
     private var countdownText: TextView? = null
@@ -40,6 +44,10 @@ class MonitorService : Service() {
 
             val target = prefs.getString("target_package", null)
             val foreground = currentForegroundPackage()
+            val now = System.currentTimeMillis()
+            val elapsed = if (lastTickAt == 0L) 0L else (now - lastTickAt).coerceIn(0L, 5000L)
+            lastTickAt = now
+            if (target != null && foreground == target && elapsed > 0L) recordTrackedTime(elapsed)
 
             if (target != null && foreground != null && foreground != target && foreground != packageName) {
                 if (awaySince == 0L) {
@@ -79,6 +87,7 @@ class MonitorService : Service() {
         )
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
         lastQueryTime = System.currentTimeMillis() - 86_400_000L
+        lastTickAt = System.currentTimeMillis()
         handler.post(monitor)
     }
 
@@ -96,6 +105,14 @@ class MonitorService : Service() {
         }
         lastQueryTime = end
         return latestPackage
+    }
+
+    private fun recordTrackedTime(elapsedMs: Long) {
+        val day = SimpleDateFormat("yyyyMMdd", Locale.US).format(Date())
+        val key = "tracked_ms_$day"
+        val prefs = getSharedPreferences("study", MODE_PRIVATE)
+        val updated = prefs.getLong(key, 0L) + elapsedMs
+        prefs.edit().putLong(key, updated).apply()
     }
 
     private fun showOverlay() {
