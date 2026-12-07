@@ -63,6 +63,8 @@ class MainActivity : Activity() {
         loadApps()
         buildShell()
         renderTab()
+        scheduleWeeklyReviewReminder()
+        if (prefs.getBoolean("daily_reminder_enabled", false)) scheduleDailyReminder()
     }
 
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
@@ -918,6 +920,21 @@ class MainActivity : Activity() {
                     6 -> importBackup()
                 }
             }.show()
+    }
+
+    private fun scheduleWeeklyReviewReminder() {
+        val alarm = getSystemService(ALARM_SERVICE) as AlarmManager
+        val intent = Intent(this, ReminderReceiver::class.java).setAction(ReminderReceiver.ACTION_WEEKLY)
+        val pending = PendingIntent.getBroadcast(this, 7102, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val next = Calendar.getInstance().apply {
+            set(Calendar.DAY_OF_WEEK, Calendar.SUNDAY)
+            set(Calendar.HOUR_OF_DAY, 19)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+            if (timeInMillis <= System.currentTimeMillis()) add(Calendar.WEEK_OF_YEAR, 1)
+        }
+        alarm.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next.timeInMillis, pending)
     }
 
     private fun notificationsAllowed(): Boolean {
