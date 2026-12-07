@@ -194,7 +194,7 @@ class MainActivity : Activity() {
         val statusCard = addCard()
         statusCard.addView(label(if (running) "Takip aktif" else "Takip hazır", 14f, muted, true))
         addGap(statusCard, 8)
-        statusCard.addView(label(if (running) "Ders takibi devam ediyor" else "Bugünkü hedeflerine odaklan.", 22f, text, true))
+        statusCard.addView(label(if (running) "Ders takibi devam ediyor" else "Bugünkü hedeflerine odaklan.", 22f, textColor, true))
         addGap(statusCard, 8)
         statusCard.addView(label("Çalışma süresi kaydı bir sonraki geliştirme aşamasında eklenecek.", 12f, muted))
         content.addView(statusCard)
@@ -349,7 +349,7 @@ class MainActivity : Activity() {
 
     private fun numberInput(value: Int): EditText = EditText(this).apply {
         setText(value.toString())
-        setTextColor(text)
+        setTextColor(textColor)
         textSize = 18f
         inputType = android.text.InputType.TYPE_CLASS_NUMBER
         setSingleLine(true)
@@ -378,7 +378,7 @@ class MainActivity : Activity() {
         val cardView = addCard()
         cardView.addView(label("İSTATİSTİKLER", 12f, muted, true))
         addGap(cardView, 10)
-        cardView.addView(label("Otomatik uygulama süresi kaydı henüz bağlanmadı.", 17f, text, true))
+        cardView.addView(label("Otomatik uygulama süresi kaydı henüz bağlanmadı.", 17f, textColor, true))
         addGap(cardView, 8)
         cardView.addView(label("Bir sonraki aşamada seçtiğin ders uygulamasında geçirdiğin süre günlük ve haftalık olarak kaydedilecek.", 13f, muted))
         content.addView(cardView)
