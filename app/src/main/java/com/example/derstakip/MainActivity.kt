@@ -35,6 +35,7 @@ class MainActivity : Activity() {
     private var pomodoroIsBreak = false
     private var pomodoroPhaseLabel: TextView? = null
     private var pomodoroDescription: TextView? = null
+    private var pomodoroTimerText: TextView? = null
 
     private val bg = Color.rgb(16, 28, 45)
     private val card = Color.rgb(27, 45, 69)
@@ -507,6 +508,7 @@ class MainActivity : Activity() {
         timerCard.addView(phaseLabel)
         addGap(timerCard, 18)
         val timerText = label(formatTime(pomodoroRemaining), 48f, Color.WHITE, true).apply { gravity = Gravity.CENTER }
+        pomodoroTimerText = timerText
         timerCard.addView(timerText)
         addGap(timerCard, 6)
         val phaseDescription = label(if (pomodoroIsBreak) "Mola süresi" else "Çalışma süresi", 13f, Color.rgb(211, 228, 246)).apply { gravity = Gravity.CENTER }
@@ -757,7 +759,7 @@ class MainActivity : Activity() {
         pomodoroTimer = object : CountDownTimer(pomodoroRemaining, 1000L) {
             override fun onTick(millisUntilFinished: Long) {
                 pomodoroRemaining = millisUntilFinished
-                view.text = formatTime(millisUntilFinished)
+                pomodoroTimerText?.text = formatTime(millisUntilFinished)
             }
             override fun onFinish() {
                 pomodoroRunning = false
@@ -771,7 +773,7 @@ class MainActivity : Activity() {
                 } else {
                     pomodoroIsBreak = false
                     pomodoroRemaining = prefs.getInt("work_minutes", 45) * 60_000L
-                    view.text = formatTime(pomodoroRemaining)
+                    pomodoroTimerText?.text = formatTime(pomodoroRemaining)
                     pomodoroPhaseLabel?.text = "MOLA TAMAMLANDI"
                     pomodoroDescription?.text = "Yeni çalışma seansına hazırsın."
                     SoundEffects.play(this@MainActivity, "break_end")
