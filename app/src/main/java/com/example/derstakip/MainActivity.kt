@@ -17,6 +17,10 @@ import android.view.Gravity
 import android.view.View
 import android.widget.*
 import java.util.concurrent.TimeUnit
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
 
 class MainActivity : Activity() {
 
@@ -500,6 +504,8 @@ class MainActivity : Activity() {
         val done = goals.count { it.startsWith("1|") }
         val remaining = goals.size - done
         val percent = if (goals.isEmpty()) 0 else done * 100 / goals.size
+        val todayTracked = getTrackedMillis(Date())
+        val weekTracked = getWeeklyTrackedMillis()
 
         content.addView(label("GELİŞİMİN", 12f, Color.rgb(143, 196, 245), true))
         addGap(content, 5)
@@ -512,45 +518,67 @@ class MainActivity : Activity() {
                 intArrayOf(Color.rgb(38, 91, 145), Color.rgb(27, 53, 83))
             ).apply { cornerRadius = dp(22).toFloat() }
         }
-        hero.addView(label("BUGÜNÜN HEDEF BAŞARISI", 11f, Color.rgb(211, 228, 246), true))
+        hero.addView(label("BUGÜN DERS UYGULAMASINDA", 11f, Color.rgb(211, 228, 246), true))
         addGap(hero, 8)
-        hero.addView(label("$percent%", 40f, Color.WHITE, true))
+        hero.addView(label(formatDuration(todayTracked), 38f, Color.WHITE, true))
         addGap(hero, 7)
+        hero.addView(label("Seçtiğin ders uygulamasında geçirilen toplam süre", 12f, Color.rgb(211, 228, 246)))
+        content.addView(hero)
+        addGap(content, 12)
+
+        val timeCard = addCard()
+        timeCard.addView(label("SON 7 GÜN", 11f, muted, true))
+        addGap(timeCard, 7)
+        timeCard.addView(label(formatDuration(weekTracked), 28f, Color.rgb(143, 196, 245), true))
+        timeCard.addView(label("Ders uygulamasında toplam takip süresi", 12f, muted))
+        content.addView(timeCard)
+        addGap(content, 14)
+
+        val goalCard = addCard()
+        goalCard.addView(label("BUGÜNÜN HEDEF BAŞARISI", 11f, muted, true))
+        addGap(goalCard, 8)
+        goalCard.addView(label("$percent%", 34f, green, true))
         val progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
             max = 100
             this.progress = percent
             progressTintList = ColorStateList.valueOf(Color.rgb(143, 196, 245))
             progressBackgroundTintList = ColorStateList.valueOf(Color.rgb(48, 70, 96))
         }
-        hero.addView(progress, LinearLayout.LayoutParams(-1, dp(7)))
-        addGap(hero, 8)
-        hero.addView(label(if (goals.isEmpty()) "İstatistiklerini görmek için günlük hedef ekle." else "$done hedef tamamlandı, $remaining hedef kaldı.", 12f, Color.rgb(211, 228, 246)))
-        content.addView(hero)
+        goalCard.addView(progress, LinearLayout.LayoutParams(-1, dp(7)))
+        addGap(goalCard, 8)
+        goalCard.addView(label("$done hedef tamamlandı · $remaining hedef bekliyor", 12f, muted))
+        content.addView(goalCard)
         addGap(content, 14)
 
-        val metrics = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        val completedCard = addCard()
-        completedCard.addView(label("TAMAMLANAN", 10f, muted, true))
-        addGap(completedCard, 7)
-        completedCard.addView(label("$done", 28f, green, true))
-        completedCard.addView(label("hedef", 11f, muted))
-        val waitingCard = addCard()
-        waitingCard.addView(label("BEKLEYEN", 10f, muted, true))
-        addGap(waitingCard, 7)
-        waitingCard.addView(label("$remaining", 28f, Color.rgb(143, 196, 245), true))
-        waitingCard.addView(label("hedef", 11f, muted))
-        metrics.addView(completedCard, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(6) })
-        metrics.addView(waitingCard, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(6) })
-        content.addView(metrics)
-        addGap(content, 14)
-
-        val info = addCard()
-        info.addView(label("TAKİP VERİLERİ", 12f, muted, true))
-        addGap(info, 8)
-        info.addView(label("Günlük hedef istatistikleri şu anda gösteriliyor. Uygulama kullanım süresi geçmişi ve haftalık grafikler henüz eklenmedi.", 13f, muted))
-        content.addView(info)
+        val note = addCard()
+        note.addView(label("SÜRE TAKİBİ NASIL ÇALIŞIR?", 12f, muted, true))
+        addGap(note, 7)
+        note.addView(label("Süre yalnızca seçtiğin ders uygulaması ekrandayken artar. Başka uygulamaya geçtiğinde 30 saniyelik dönüş süresi başlar; geri dönmezsen takip durur.", 13f, muted))
+        content.addView(note)
         addGap(content, 14)
         content.addView(makeButton("Günlük hedeflerime git", false) { currentTab = Tab.PLAN; renderTab() })
+    }
+
+    private fun getTrackedMillis(date: Date): Long {
+        val day = SimpleDateFormat("yyyyMMdd", Locale.US).format(date)
+        return prefs.getLong("tracked_ms_$day", 0L)
+    }
+
+    private fun getWeeklyTrackedMillis(): Long {
+        val calendar = Calendar.getInstance()
+        var total = 0L
+        repeat(7) {
+            total += getTrackedMillis(calendar.time)
+            calendar.add(Calendar.DAY_OF_YEAR, -1)
+        }
+        return total
+    }
+
+    private fun formatDuration(milliseconds: Long): String {
+        val minutes = TimeUnit.MILLISECONDS.toMinutes(milliseconds).coerceAtLeast(0L)
+        val hours = minutes / 60L
+        val remainder = minutes % 60L
+        return if (hours > 0L) "${hours} sa ${remainder} dk" else "${remainder} dk"
     }
 
     private fun numberInput(value: Int): EditText = EditText(this).apply {
