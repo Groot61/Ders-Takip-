@@ -43,8 +43,16 @@ class MonitorService : Service() {
             }
 
             val target = prefs.getString("target_package", null)
-            val foreground = currentForegroundPackage()
             val now = System.currentTimeMillis()
+            val power = getSystemService(POWER_SERVICE) as PowerManager
+            if (!power.isInteractive) {
+                lastTickAt = now
+                awaySince = 0L
+                removeOverlay()
+                handler.postDelayed(this, 1000L)
+                return
+            }
+            val foreground = currentForegroundPackage()
             val elapsed = if (lastTickAt == 0L) 0L else (now - lastTickAt).coerceIn(0L, 5000L)
             lastTickAt = now
             if (target != null && foreground == target && elapsed > 0L) recordTrackedTime(elapsed)
