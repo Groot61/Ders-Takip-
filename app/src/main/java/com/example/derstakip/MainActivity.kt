@@ -202,47 +202,115 @@ class MainActivity : Activity() {
     private fun renderHome() {
         val running = prefs.getBoolean("running", false)
         val targetName = prefs.getString("target_name", "Henüz seçilmedi") ?: "Henüz seçilmedi"
+        val goals = getGoals()
+        val done = goals.count { it.startsWith("1|") }
+        val progress = if (goals.isEmpty()) 0 else (done * 100 / goals.size)
 
-        content.addView(label("BUGÜNÜN ÇALIŞMA ÖZETİ", 12f, muted, true))
-        addGap(content, 10)
+        content.addView(label("BUGÜN", 12f, Color.rgb(143, 196, 245), true))
+        addGap(content, 5)
+        content.addView(label("Bugün neyi başaracaksın?", 25f, textColor, true))
+        addGap(content, 14)
 
-        val statusCard = addCard()
-        statusCard.addView(label(if (running) "Takip aktif" else "Takip hazır", 14f, muted, true))
-        addGap(statusCard, 8)
-        statusCard.addView(label(if (running) "Ders takibi devam ediyor" else "Bugünkü hedeflerine odaklan.", 22f, textColor, true))
-        addGap(statusCard, 8)
-        statusCard.addView(label("Çalışma süresi kaydı bir sonraki geliştirme aşamasında eklenecek.", 12f, muted))
-        content.addView(statusCard)
-        addGap(content, 16)
+        val hero = addCard().apply {
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                intArrayOf(Color.rgb(38, 91, 145), Color.rgb(27, 53, 83))
+            ).apply { cornerRadius = dp(22).toFloat() }
+            setPadding(dp(20), dp(20), dp(20), dp(20))
+        }
+        val statusRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val statusDot = TextView(this).apply {
+            text = "●"
+            textSize = 12f
+            setTextColor(if (running) Color.rgb(151, 224, 181) else Color.rgb(183, 207, 232))
+        }
+        statusRow.addView(statusDot)
+        val statusText = label(if (running) "  TAKİP AKTİF" else "  ODAKLANMAYA HAZIR", 11f, textColor, true)
+        statusRow.addView(statusText)
+        hero.addView(statusRow)
+        addGap(hero, 15)
+        hero.addView(label(if (running) "Dersine devam et." else "Küçük adımlar, büyük sonuçlar.", 21f, textColor, true))
+        addGap(hero, 7)
+        hero.addView(label(if (running) "Seçtiğin uygulama takip ediliyor." else "Bugünkü hedeflerini tamamlamak için ilk adımı at.", 13f, Color.rgb(211, 228, 246)))
+        addGap(hero, 18)
+        hero.addView(makeButton(if (running) "TAKİP DEVAM EDİYOR" else "DERSE BAŞLA", true) {
+            startMonitoring()
+        }.apply {
+            setTextColor(Color.WHITE)
+            background = rounded(Color.rgb(71, 125, 187), 14)
+        })
+        content.addView(hero)
+        addGap(content, 14)
+
+        val overview = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        val goalCard = addCard().apply {
+            addView(label("HEDEFLER", 11f, muted, true))
+            addGap(this, 7)
+            addView(label("$done / ${goals.size}", 25f, textColor, true))
+            addView(label("tamamlandı", 11f, muted))
+        }
+        val progressCard = addCard().apply {
+            addView(label("İLERLEME", 11f, muted, true))
+            addGap(this, 7)
+            addView(label("$progress%", 25f, Color.rgb(143, 196, 245), true))
+            addView(label("günlük hedef", 11f, muted))
+        }
+        overview.addView(goalCard, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(7) })
+        overview.addView(progressCard, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(7) })
+        content.addView(overview)
+        addGap(content, 14)
 
         val appCard = addCard()
-        appCard.addView(label("AKTİF DERS UYGULAMASI", 12f, muted, true))
-        addGap(appCard, 8)
-        selectedAppView = label(targetName, 20f, textColor, true)
-        appCard.addView(selectedAppView)
-        addGap(appCard, 12)
-        appCard.addView(makeButton("Ders uygulamasını değiştir", false) { openAppPicker() })
+        val appHeader = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        appHeader.addView(label("DERS UYGULAMAN", 11f, muted, true), LinearLayout.LayoutParams(0, -2, 1f))
+        appHeader.addView(label("DEĞİŞTİR  ›", 11f, Color.rgb(143, 196, 245), true).apply {
+            setOnClickListener { openAppPicker() }
+        })
+        appCard.addView(appHeader)
+        addGap(appCard, 10)
+        appCard.addView(label(targetName, 18f, textColor, true))
+        addGap(appCard, 4)
+        appCard.addView(label("Takip edilecek uygulamanı buradan seçebilirsin.", 12f, muted))
         content.addView(appCard)
-        addGap(content, 16)
+        addGap(content, 14)
 
-        content.addView(makeButton(if (running) "TAKİP ZATEN AKTİF" else "DERSE BAŞLA", true) {
-            startMonitoring()
+        val goalSummary = addCard()
+        val goalHeader = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        goalHeader.addView(label("GÜNLÜK HEDEFLER", 11f, muted, true), LinearLayout.LayoutParams(0, -2, 1f))
+        goalHeader.addView(label("TÜMÜ  ›", 11f, Color.rgb(143, 196, 245), true).apply {
+            setOnClickListener { currentTab = Tab.PLAN; renderTab() }
         })
-        addGap(content, 9)
+        goalSummary.addView(goalHeader)
+        addGap(goalSummary, 10)
+        val bar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 100
+            progress = progress
+            progressTintList = ColorStateList.valueOf(Color.rgb(105, 166, 225))
+            progressBackgroundTintList = ColorStateList.valueOf(Color.rgb(48, 70, 96))
+        }
+        goalSummary.addView(bar, LinearLayout.LayoutParams(-1, dp(7)))
+        addGap(goalSummary, 10)
+        goalSummary.addView(label(
+            if (goals.isEmpty()) "Henüz hedef eklemedin. İlk hedefini oluştur." else if (done == goals.size) "Harika! Bugünkü tüm hedeflerin tamamlandı." else "${goals.size - done} hedef seni bekliyor. Devam et!",
+            13f, if (done == goals.size && goals.isNotEmpty()) green else muted
+        ))
+        addGap(goalSummary, 12)
+        goalSummary.addView(makeButton("+ Hedef ekle", false) { currentTab = Tab.PLAN; renderTab() })
+        content.addView(goalSummary)
+        addGap(content, 12)
         content.addView(makeButton("DERSİ BİTİR", false) { stopMonitoring() })
-        addGap(content, 18)
-
-        val goals = getGoals()
-        val goalCard = addCard()
-        goalCard.addView(label("BUGÜNKÜ HEDEFLER", 12f, muted, true))
-        addGap(goalCard, 8)
-        goalCard.addView(label(if (goals.isEmpty()) "Henüz hedef eklemedin." else "${goals.count { it.startsWith("1|") }} / ${goals.size} hedef tamamlandı", 17f, textColor, true))
-        addGap(goalCard, 10)
-        goalCard.addView(makeButton("Hedeflerime git", false) {
-            currentTab = Tab.PLAN
-            renderTab()
-        })
-        content.addView(goalCard)
     }
 
     private fun renderPlan() {
