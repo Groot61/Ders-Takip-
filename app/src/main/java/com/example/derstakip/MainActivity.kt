@@ -582,26 +582,6 @@ class MainActivity : Activity() {
         }.start()
     }
 
-    private fun renderStats() {
-        val cardView = addCard()
-        cardView.addView(label("İSTATİSTİKLER", 12f, muted, true))
-        addGap(cardView, 10)
-        cardView.addView(label("Otomatik uygulama süresi kaydı henüz bağlanmadı.", 17f, textColor, true))
-        addGap(cardView, 8)
-        cardView.addView(label("Bir sonraki aşamada seçtiğin ders uygulamasında geçirdiğin süre günlük ve haftalık olarak kaydedilecek.", 13f, muted))
-        content.addView(cardView)
-        addGap(content, 14)
-        val goals = getGoals()
-        val done = goals.count { it.startsWith("1|") }
-        val summary = addCard()
-        summary.addView(label("HEDEF DURUMU", 12f, muted, true))
-        addGap(summary, 8)
-        summary.addView(label("$done / ${goals.size} hedef tamamlandı", 22f, textColor, true))
-        content.addView(summary)
-        addGap(content, 14)
-        content.addView(makeButton("Ayarları aç", false) { renderSettingsDialog() })
-    }
-
     private fun renderSettingsDialog() {
         val options = arrayOf("Ders uygulamasını seç", "Kullanım erişimi izni", "Ekran üzerinde gösterme izni", "Uyarı sesi")
         AlertDialog.Builder(this)
