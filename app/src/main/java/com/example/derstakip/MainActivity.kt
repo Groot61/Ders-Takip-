@@ -881,7 +881,7 @@ class MainActivity : Activity() {
             }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(4) })
             actions.addView(makeButton("Bugün bırak", false) {
                 handlePreviousGoal(goal, "leave")
-            }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginHorizontal = dp(4) })
+            }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(4); marginEnd = dp(4) })
             actions.addView(makeButton("Sil", false) {
                 AlertDialog.Builder(this)
                     .setMessage("Bu eski hedef silinsin mi?")
