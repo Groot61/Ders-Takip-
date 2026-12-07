@@ -904,6 +904,7 @@ class MainActivity : Activity() {
             "Ekran üzerinde gösterme izni",
             "Uyarı sesi",
             "Günlük çalışma hatırlatıcısı",
+            "Günlük hatırlatıcıyı kapat",
             "Verileri dışa aktar (yedekle)",
             "Yedekten geri yükle"
         )
@@ -916,8 +917,9 @@ class MainActivity : Activity() {
                     2 -> openOverlaySettings()
                     3 -> showSoundSettings()
                     4 -> showDailyReminderPicker()
-                    5 -> exportBackup()
-                    6 -> importBackup()
+                    5 -> cancelDailyReminder()
+                    6 -> exportBackup()
+                    7 -> importBackup()
                 }
             }.show()
     }
@@ -956,6 +958,15 @@ class MainActivity : Activity() {
             scheduleDailyReminder()
             Toast.makeText(this, String.format(Locale("tr", "TR"), "Hatırlatıcı her gün %02d:%02d için ayarlandı.", selectedHour, selectedMinute), Toast.LENGTH_LONG).show()
         }, hour, minute, true).show()
+    }
+
+    private fun cancelDailyReminder() {
+        prefs.edit().putBoolean("daily_reminder_enabled", false).apply()
+        val intent = Intent(this, ReminderReceiver::class.java).setAction(ReminderReceiver.ACTION_DAILY)
+        val pending = PendingIntent.getBroadcast(this, 7101, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        (getSystemService(ALARM_SERVICE) as AlarmManager).cancel(pending)
+        pending.cancel()
+        Toast.makeText(this, "Günlük hatırlatıcı kapatıldı.", Toast.LENGTH_SHORT).show()
     }
 
     private fun scheduleDailyReminder() {
@@ -1042,6 +1053,8 @@ class MainActivity : Activity() {
         }
         editor.putBoolean("running", false).apply()
         stopService(Intent(this, MonitorService::class.java))
+        scheduleWeeklyReviewReminder()
+        if (prefs.getBoolean("daily_reminder_enabled", false)) scheduleDailyReminder()
         renderTab()
         Toast.makeText(this, "Yedek başarıyla geri yüklendi.", Toast.LENGTH_LONG).show()
     }
