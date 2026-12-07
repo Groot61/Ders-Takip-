@@ -3,13 +3,19 @@ package com.example.derstakip
 import android.app.Activity
 import android.app.AppOpsManager
 import android.app.AlertDialog
+import android.app.TimePickerDialog
+import android.app.AlarmManager
+import android.app.PendingIntent
 import android.content.Context
+import android.Manifest
+import android.content.pm.PackageManager
 import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.CountDownTimer
 import android.provider.Settings
@@ -22,6 +28,7 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 import org.json.JSONArray
+import org.json.JSONObject
 
 class MainActivity : Activity() {
 
@@ -889,7 +896,15 @@ class MainActivity : Activity() {
     }
 
     private fun renderSettingsDialog() {
-        val options = arrayOf("Ders uygulamasını seç", "Kullanım erişimi izni", "Ekran üzerinde gösterme izni", "Uyarı sesi")
+        val options = arrayOf(
+            "Ders uygulamasını seç",
+            "Kullanım erişimi izni",
+            "Ekran üzerinde gösterme izni",
+            "Uyarı sesi",
+            "Günlük çalışma hatırlatıcısı",
+            "Verileri dışa aktar (yedekle)",
+            "Yedekten geri yükle"
+        )
         AlertDialog.Builder(this)
             .setTitle("Ayarlar")
             .setItems(options) { _, which ->
@@ -898,8 +913,150 @@ class MainActivity : Activity() {
                     1 -> startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
                     2 -> openOverlaySettings()
                     3 -> showSoundSettings()
+                    4 -> showDailyReminderPicker()
+                    5 -> exportBackup()
+                    6 -> importBackup()
                 }
             }.show()
+    }
+
+    private fun notificationsAllowed(): Boolean {
+        return Build.VERSION.SDK_INT < 33 ||
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+    }
+
+    private fun showDailyReminderPicker() {
+        val hour = prefs.getInt("daily_reminder_hour", 18)
+        val minute = prefs.getInt("daily_reminder_minute", 0)
+        TimePickerDialog(this, { _, selectedHour, selectedMinute ->
+            if (!notificationsAllowed()) {
+                if (Build.VERSION.SDK_INT >= 33) requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 902)
+                Toast.makeText(this, "Bildirim iznini verdikten sonra hatırlatıcıyı yeniden ayarla.", Toast.LENGTH_LONG).show()
+                return@TimePickerDialog
+            }
+            prefs.edit().putInt("daily_reminder_hour", selectedHour)
+                .putInt("daily_reminder_minute", selectedMinute).putBoolean("daily_reminder_enabled", true).apply()
+            scheduleDailyReminder()
+            Toast.makeText(this, String.format(Locale("tr", "TR"), "Hatırlatıcı her gün %02d:%02d için ayarlandı.", selectedHour, selectedMinute), Toast.LENGTH_LONG).show()
+        }, hour, minute, true).show()
+    }
+
+    private fun scheduleDailyReminder() {
+        val alarm = getSystemService(ALARM_SERVICE) as AlarmManager
+        val intent = Intent(this, ReminderReceiver::class.java).setAction(ReminderReceiver.ACTION_DAILY)
+        val pending = PendingIntent.getBroadcast(this, 7101, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val next = Calendar.getInstance().apply {
+            set(Calendar.HOUR_OF_DAY, prefs.getInt("daily_reminder_hour", 18))
+            set(Calendar.MINUTE, prefs.getInt("daily_reminder_minute", 0))
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+            if (timeInMillis <= System.currentTimeMillis()) add(Calendar.DAY_OF_YEAR, 1)
+        }
+        alarm.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next.timeInMillis, pending)
+    }
+
+    private fun exportBackup() {
+        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "application/json"
+            putExtra(Intent.EXTRA_TITLE, "DersTakip_yedek.json")
+        }
+        startActivityForResult(intent, 9101)
+    }
+
+    private fun importBackup() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "application/json"
+        }
+        startActivityForResult(intent, 9102)
+    }
+
+    private fun backupJson(): JSONObject {
+        val root = JSONObject()
+        val values = JSONObject()
+        prefs.all.forEach { (key, value) ->
+            val item = JSONObject()
+            when (value) {
+                is String -> item.put("type", "string").put("value", value)
+                is Boolean -> item.put("type", "boolean").put("value", value)
+                is Int -> item.put("type", "int").put("value", value)
+                is Long -> item.put("type", "long").put("value", value)
+                is Float -> item.put("type", "float").put("value", value.toDouble())
+                is Set<*> -> {
+                    item.put("type", "set")
+                    val array = JSONArray()
+                    value.filterIsInstance<String>().forEach { array.put(it) }
+                    item.put("value", array)
+                }
+                else -> return@forEach
+            }
+            values.put(key, item)
+        }
+        root.put("format", "ders-takip-backup-v1")
+        root.put("createdAt", System.currentTimeMillis())
+        root.put("preferences", values)
+        return root
+    }
+
+    private fun restoreBackup(json: String) {
+        val root = JSONObject(json)
+        require(root.optString("format") == "ders-takip-backup-v1") { "Yedek dosyası tanınmadı." }
+        val values = root.getJSONObject("preferences")
+        val editor = prefs.edit().clear()
+        val keys = values.keys()
+        while (keys.hasNext()) {
+            val key = keys.next()
+            val item = values.getJSONObject(key)
+            val value = item.opt("value")
+            when (item.optString("type")) {
+                "string" -> editor.putString(key, value as? String ?: "")
+                "boolean" -> editor.putBoolean(key, value as? Boolean ?: false)
+                "int" -> editor.putInt(key, (value as? Number)?.toInt() ?: 0)
+                "long" -> editor.putLong(key, (value as? Number)?.toLong() ?: 0L)
+                "float" -> editor.putFloat(key, (value as? Number)?.toFloat() ?: 0f)
+                "set" -> {
+                    val array = item.optJSONArray("value") ?: JSONArray()
+                    val set = mutableSetOf<String>()
+                    for (i in 0 until array.length()) set.add(array.optString(i))
+                    editor.putStringSet(key, set)
+                }
+            }
+        }
+        editor.putBoolean("running", false).apply()
+        stopService(Intent(this, MonitorService::class.java))
+        renderTab()
+        Toast.makeText(this, "Yedek başarıyla geri yüklendi.", Toast.LENGTH_LONG).show()
+    }
+
+    @Deprecated("Deprecated in Android API")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (resultCode != RESULT_OK || data?.data == null) return
+        val uri = data.data ?: return
+        try {
+            when (requestCode) {
+                9101 -> {
+                    val output = contentResolver.openOutputStream(uri) ?: throw IllegalStateException("Dosya açılamadı.")
+                    output.use { it.write(backupJson().toString(2).toByteArray(Charsets.UTF_8)) }
+                    Toast.makeText(this, "Yedek dosyası oluşturuldu.", Toast.LENGTH_LONG).show()
+                }
+                9102 -> {
+                    val input = contentResolver.openInputStream(uri) ?: throw IllegalStateException("Dosya açılamadı.")
+                    val json = input.bufferedReader(Charsets.UTF_8).use { it.readText() }
+                    AlertDialog.Builder(this)
+                        .setTitle("Yedekten geri yükle")
+                        .setMessage("Mevcut uygulama verileri seçtiğin yedekle değiştirilecek. Devam edilsin mi?")
+                        .setNegativeButton("Vazgeç", null)
+                        .setPositiveButton("Geri yükle") { _, _ ->
+                            try { restoreBackup(json) }
+                            catch (error: Exception) { Toast.makeText(this, "Yedek okunamadı: " + (error.message ?: "Geçersiz dosya"), Toast.LENGTH_LONG).show() }
+                        }.show()
+                }
+            }
+        } catch (error: Exception) {
+            Toast.makeText(this, "İşlem başarısız: " + (error.message ?: "Bilinmeyen hata"), Toast.LENGTH_LONG).show()
+        }
     }
 
     private fun showSoundSettings() {
