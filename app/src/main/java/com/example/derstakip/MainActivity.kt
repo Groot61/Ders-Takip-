@@ -314,46 +314,79 @@ class MainActivity : Activity() {
     }
 
     private fun renderPlan() {
-        content.addView(label("GÜNLÜK HEDEFLER", 12f, muted, true))
-        addGap(content, 8)
-        content.addView(label("Hedeflerini ekle; tamamladıklarını işaretle. Haftalık plan şablonu sonraki aşamada eklenecek.", 13f, muted))
-        addGap(content, 14)
-        content.addView(makeButton("+ Yeni hedef ekle", true) { showAddGoalDialog() })
+        val goals = getGoals()
+        val done = goals.count { it.startsWith("1|") }
+        val remaining = goals.size - done
+        val percent = if (goals.isEmpty()) 0 else done * 100 / goals.size
+
+        content.addView(label("BUGÜNÜN PLANI", 12f, Color.rgb(143, 196, 245), true))
+        addGap(content, 5)
+        content.addView(label("Hedeflerini yönet.", 25f, textColor, true))
         addGap(content, 14)
 
-        val goals = getGoals()
+        val overview = addCard().apply {
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                intArrayOf(Color.rgb(38, 91, 145), Color.rgb(27, 53, 83))
+            ).apply { cornerRadius = dp(22).toFloat() }
+        }
+        overview.addView(label("GÜNLÜK TAMAMLANMA", 11f, Color.rgb(211, 228, 246), true))
+        addGap(overview, 8)
+        val countRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        countRow.addView(label("$done", 32f, Color.WHITE, true))
+        countRow.addView(label(" / ${goals.size} hedef tamamlandı", 14f, Color.rgb(211, 228, 246)))
+        overview.addView(countRow)
+        addGap(overview, 10)
+        val bar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 100
+            progress = percent
+            progressTintList = ColorStateList.valueOf(Color.rgb(143, 196, 245))
+            progressBackgroundTintList = ColorStateList.valueOf(Color.rgb(48, 70, 96))
+        }
+        overview.addView(bar, LinearLayout.LayoutParams(-1, dp(7)))
+        addGap(overview, 7)
+        overview.addView(label(if (goals.isEmpty()) "İlk hedefini ekleyerek güne başla." else if (remaining == 0) "Harika! Bugünkü hedeflerinin hepsi tamam." else "$remaining hedef daha seni bekliyor.", 12f, Color.rgb(211, 228, 246)))
+        content.addView(overview)
+        addGap(content, 14)
+
+        val heading = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        heading.addView(label("HEDEFLERİN", 12f, muted, true), LinearLayout.LayoutParams(0, -2, 1f))
+        heading.addView(label("${goals.size} KAYIT", 10f, muted, true))
+        content.addView(heading)
+        addGap(content, 9)
+
         if (goals.isEmpty()) {
             val empty = addCard()
-            empty.addView(label("Bugün için henüz hedef yok.", 15f, muted))
+            empty.gravity = Gravity.CENTER
+            empty.addView(label("✦", 30f, Color.rgb(143, 196, 245), true).apply { gravity = Gravity.CENTER })
+            addGap(empty, 8)
+            empty.addView(label("Henüz hedef eklemedin", 17f, textColor, true).apply { gravity = Gravity.CENTER })
+            addGap(empty, 5)
+            empty.addView(label("Bugün çalışmak istediğin konuları buraya ekle.", 12f, muted).apply { gravity = Gravity.CENTER })
             content.addView(empty)
         } else {
             goals.forEachIndexed { index, item ->
                 val parts = item.split("|", limit = 2)
-                val done = parts.getOrNull(0) == "1"
+                val isDone = parts.getOrNull(0) == "1"
                 val goalText = parts.getOrNull(1) ?: item
                 val row = addCard()
-                val line = LinearLayout(this).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    gravity = Gravity.CENTER_VERTICAL
-                }
+                val line = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
                 val check = CheckBox(this).apply {
-                    buttonTintList = ColorStateList.valueOf(if (done) green else accent)
-                    isChecked = done
+                    buttonTintList = ColorStateList.valueOf(if (isDone) green else accent)
+                    isChecked = isDone
                     setOnCheckedChangeListener { _, checked ->
                         val updated = getGoals().toMutableList()
-                        updated[index] = (if (checked) "1|" else "0|") + goalText
+                        if (index in updated.indices) updated[index] = (if (checked) "1|" else "0|") + goalText
                         saveGoals(updated)
                         if (checked) SoundEffects.play(this@MainActivity, "goal_done")
                         renderTab()
                     }
                 }
                 line.addView(check)
-                line.addView(label(goalText, 15f, if (done) green else textColor, !done), LinearLayout.LayoutParams(0, -2, 1f))
+                line.addView(label(goalText, 15f, if (isDone) green else textColor, !isDone), LinearLayout.LayoutParams(0, -2, 1f))
                 val remove = TextView(this).apply {
-                    text = "×"
-                    textSize = 24f
-                    setTextColor(muted)
-                    setPadding(dp(10), 0, 0, 0)
+                    text = "×"; textSize = 23f; setTextColor(muted)
+                    setPadding(dp(10), dp(4), 0, dp(4))
                     setOnClickListener {
                         AlertDialog.Builder(this@MainActivity)
                             .setMessage("Bu hedef silinsin mi?")
@@ -372,19 +405,78 @@ class MainActivity : Activity() {
                 addGap(content, 8)
             }
         }
+        addGap(content, 5)
+        content.addView(makeButton("+ Yeni hedef ekle", true) { showAddGoalDialog() })
+        addGap(content, 10)
+        content.addView(label("Hedefleri tamamladıkça yanlarındaki kutucuğu işaretleyebilirsin.", 12f, muted))
     }
 
     private fun renderPomodoro() {
         val work = prefs.getInt("work_minutes", 45)
         val rest = prefs.getInt("break_minutes", 10)
-        content.addView(label("KENDİ ÇALIŞMA DÖNGÜNÜ OLUŞTUR", 12f, muted, true))
-        addGap(content, 12)
+        if (pomodoroRemaining <= 0L) pomodoroRemaining = work * 60_000L
+
+        content.addView(label("ODAK MODU", 12f, Color.rgb(143, 196, 245), true))
+        addGap(content, 5)
+        content.addView(label("Zamanını yönet.", 25f, textColor, true))
+        addGap(content, 14)
+
+        val timerCard = addCard().apply {
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                intArrayOf(Color.rgb(38, 91, 145), Color.rgb(22, 42, 66))
+            ).apply { cornerRadius = dp(24).toFloat() }
+            gravity = Gravity.CENTER
+            setPadding(dp(22), dp(26), dp(22), dp(24))
+        }
+        timerCard.addView(label(if (pomodoroRunning) "ODAKLANMAYA DEVAM ET" else "ÇALIŞMA SEANSI", 11f, Color.rgb(211, 228, 246), true))
+        addGap(timerCard, 18)
+        val timerText = label(formatTime(pomodoroRemaining), 48f, Color.WHITE, true).apply { gravity = Gravity.CENTER }
+        timerCard.addView(timerText)
+        addGap(timerCard, 6)
+        timerCard.addView(label("Çalışma süresi", 13f, Color.rgb(211, 228, 246)).apply { gravity = Gravity.CENTER })
+        addGap(timerCard, 22)
+        timerCard.addView(makeButton(if (pomodoroRunning) "DURAKLAT" else "BAŞLAT", true) {
+            if (pomodoroRunning) {
+                pomodoroTimer?.cancel()
+                pomodoroRunning = false
+                renderTab()
+            } else startPomodoro(timerText)
+        }.apply { background = rounded(Color.rgb(71, 125, 187), 15) })
+        addGap(timerCard, 9)
+        timerCard.addView(makeButton("SIFIRLA", false) {
+            pomodoroTimer?.cancel()
+            pomodoroRunning = false
+            pomodoroRemaining = prefs.getInt("work_minutes", 45) * 60_000L
+            renderTab()
+        })
+        content.addView(timerCard)
+        addGap(content, 14)
+
+        val cycle = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val workCard = addCard()
+        workCard.addView(label("ODAK SÜRESİ", 10f, muted, true))
+        addGap(workCard, 5)
+        workCard.addView(label("$work dk", 22f, textColor, true))
+        val breakCard = addCard()
+        breakCard.addView(label("MOLA SÜRESİ", 10f, muted, true))
+        addGap(breakCard, 5)
+        breakCard.addView(label("$rest dk", 22f, Color.rgb(143, 196, 245), true))
+        cycle.addView(workCard, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(6) })
+        cycle.addView(breakCard, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(6) })
+        content.addView(cycle)
+        addGap(content, 14)
+
         val settingsCard = addCard()
-        settingsCard.addView(label("Çalışma süresi (dakika)", 14f, muted))
+        settingsCard.addView(label("SÜRELERİ KİŞİSELLEŞTİR", 12f, muted, true))
+        addGap(settingsCard, 12)
+        settingsCard.addView(label("Çalışma süresi (1–240 dakika)", 13f, textColor))
+        addGap(settingsCard, 4)
         val workInput = numberInput(work)
         settingsCard.addView(workInput)
         addGap(settingsCard, 12)
-        settingsCard.addView(label("Mola süresi (dakika)", 14f, muted))
+        settingsCard.addView(label("Mola süresi (1–90 dakika)", 13f, textColor))
+        addGap(settingsCard, 4)
         val restInput = numberInput(rest)
         settingsCard.addView(restInput)
         addGap(settingsCard, 12)
@@ -399,36 +491,66 @@ class MainActivity : Activity() {
             Toast.makeText(this, "Süreler kaydedildi.", Toast.LENGTH_SHORT).show()
         })
         content.addView(settingsCard)
-        addGap(content, 16)
-
-        val timerCard = addCard()
-        timerCard.gravity = Gravity.CENTER
-        timerCard.addView(label("ÇALIŞMA ZAMANLAYICISI", 12f, muted, true))
-        addGap(timerCard, 12)
-        if (pomodoroRemaining <= 0L) pomodoroRemaining = work * 60_000L
-        val timerText = label(formatTime(pomodoroRemaining), 42f, textColor, true)
-        timerText.gravity = Gravity.CENTER
-        timerCard.addView(timerText)
-        addGap(timerCard, 14)
-        timerCard.addView(makeButton(if (pomodoroRunning) "DURAKLAT" else "BAŞLAT", true) {
-            if (pomodoroRunning) {
-                pomodoroTimer?.cancel()
-                pomodoroRunning = false
-                renderTab()
-            } else {
-                startPomodoro(timerText)
-            }
-        })
-        addGap(timerCard, 8)
-        timerCard.addView(makeButton("SIFIRLA", false) {
-            pomodoroTimer?.cancel()
-            pomodoroRunning = false
-            pomodoroRemaining = prefs.getInt("work_minutes", 45) * 60_000L
-            renderTab()
-        })
-        content.addView(timerCard)
         addGap(content, 10)
-        content.addView(label("Bu sayaç çalışma ve mola sürelerini yönetir; uygulama kullanım süresi takibinden bağımsızdır.", 12f, muted))
+        content.addView(label("Pomodoro sayacı, ders uygulaması takip süresinden bağımsız çalışır.", 12f, muted))
+    }
+
+    private fun renderStats() {
+        val goals = getGoals()
+        val done = goals.count { it.startsWith("1|") }
+        val remaining = goals.size - done
+        val percent = if (goals.isEmpty()) 0 else done * 100 / goals.size
+
+        content.addView(label("GELİŞİMİN", 12f, Color.rgb(143, 196, 245), true))
+        addGap(content, 5)
+        content.addView(label("İlerlemeni gör.", 25f, textColor, true))
+        addGap(content, 14)
+
+        val hero = addCard().apply {
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                intArrayOf(Color.rgb(38, 91, 145), Color.rgb(27, 53, 83))
+            ).apply { cornerRadius = dp(22).toFloat() }
+        }
+        hero.addView(label("BUGÜNÜN HEDEF BAŞARISI", 11f, Color.rgb(211, 228, 246), true))
+        addGap(hero, 8)
+        hero.addView(label("$percent%", 40f, Color.WHITE, true))
+        addGap(hero, 7)
+        val progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 100
+            this.progress = percent
+            progressTintList = ColorStateList.valueOf(Color.rgb(143, 196, 245))
+            progressBackgroundTintList = ColorStateList.valueOf(Color.rgb(48, 70, 96))
+        }
+        hero.addView(progress, LinearLayout.LayoutParams(-1, dp(7)))
+        addGap(hero, 8)
+        hero.addView(label(if (goals.isEmpty()) "İstatistiklerini görmek için günlük hedef ekle." else "$done hedef tamamlandı, $remaining hedef kaldı.", 12f, Color.rgb(211, 228, 246)))
+        content.addView(hero)
+        addGap(content, 14)
+
+        val metrics = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val completedCard = addCard()
+        completedCard.addView(label("TAMAMLANAN", 10f, muted, true))
+        addGap(completedCard, 7)
+        completedCard.addView(label("$done", 28f, green, true))
+        completedCard.addView(label("hedef", 11f, muted))
+        val waitingCard = addCard()
+        waitingCard.addView(label("BEKLEYEN", 10f, muted, true))
+        addGap(waitingCard, 7)
+        waitingCard.addView(label("$remaining", 28f, Color.rgb(143, 196, 245), true))
+        waitingCard.addView(label("hedef", 11f, muted))
+        metrics.addView(completedCard, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(6) })
+        metrics.addView(waitingCard, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(6) })
+        content.addView(metrics)
+        addGap(content, 14)
+
+        val info = addCard()
+        info.addView(label("TAKİP VERİLERİ", 12f, muted, true))
+        addGap(info, 8)
+        info.addView(label("Günlük hedef istatistikleri şu anda gösteriliyor. Uygulama kullanım süresi geçmişi ve haftalık grafikler henüz eklenmedi.", 13f, muted))
+        content.addView(info)
+        addGap(content, 14)
+        content.addView(makeButton("Günlük hedeflerime git", false) { currentTab = Tab.PLAN; renderTab() })
     }
 
     private fun numberInput(value: Int): EditText = EditText(this).apply {
