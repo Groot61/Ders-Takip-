@@ -296,7 +296,7 @@ class MainActivity : Activity() {
         addGap(goalSummary, 10)
         val bar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
             max = 100
-            progress = progress
+            this.progress = progress
             progressTintList = ColorStateList.valueOf(Color.rgb(105, 166, 225))
             progressBackgroundTintList = ColorStateList.valueOf(Color.rgb(48, 70, 96))
         }
