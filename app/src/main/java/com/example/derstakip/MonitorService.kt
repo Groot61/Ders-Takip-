@@ -6,6 +6,8 @@ import android.app.usage.UsageEvents
 import android.app.usage.UsageStatsManager
 import android.content.Context
 import android.content.Intent
+import android.media.AudioManager
+import android.media.ToneGenerator
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
@@ -17,12 +19,17 @@ import androidx.core.app.NotificationCompat
 class MonitorService : Service() {
 
     private val handler = Handler(Looper.getMainLooper())
+
     private var awaySince = 0L
     private var warned = false
+    private var lastQueryTime = 0L
+    private var latestPackage: String? = null
+
     private val channelId = "study_monitor"
 
     private val monitor = object : Runnable {
         override fun run() {
+
             val prefs = getSharedPreferences("study", MODE_PRIVATE)
 
             if (!prefs.getBoolean("running", false)) {
@@ -30,25 +37,34 @@ class MonitorService : Service() {
                 return
             }
 
-            val target = prefs.getString("target_package", null)
             val foreground = currentForegroundPackage()
+            val target = prefs.getString("target_package", null)
 
-            if (target != null && foreground != null &&
-                foreground != target && foreground != packageName
+            if (
+                target != null &&
+                foreground != null &&
+                foreground != target &&
+                foreground != packageName
             ) {
+
                 if (awaySince == 0L) {
                     awaySince = System.currentTimeMillis()
                 }
 
-                if (!warned &&
+                if (
+                    !warned &&
                     System.currentTimeMillis() - awaySince >= 10_000L
                 ) {
                     sendWarning(
-                        prefs.getString("target_name", "Ders uygulaması")
-                            ?: "Ders uygulaması"
+                        prefs.getString(
+                            "target_name",
+                            "Ders uygulaması"
+                        ) ?: "Ders uygulaması"
                     )
+
                     warned = true
                 }
+
             } else {
                 awaySince = 0L
                 warned = false
@@ -60,33 +76,41 @@ class MonitorService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+
         createChannel()
 
         startForeground(
             1,
             NotificationCompat.Builder(this, channelId)
                 .setContentTitle("Ders Takip aktif")
-                .setContentText("Ders uygulamandan ayrıldığında seni uyaracağım.")
+                .setContentText(
+                    "Ders uygulamandan ayrıldığında seni uyaracağım."
+                )
                 .setSmallIcon(android.R.drawable.ic_dialog_info)
                 .setOngoing(true)
                 .build()
         )
 
+        lastQueryTime = System.currentTimeMillis() - 86_400_000L
+
         handler.post(monitor)
     }
 
     private fun currentForegroundPackage(): String? {
+
         val usm = getSystemService(Context.USAGE_STATS_SERVICE)
                 as UsageStatsManager
 
         val end = System.currentTimeMillis()
 
-        // Son 24 saatteki uygulama geçişlerini kontrol et.
-        val events = usm.queryEvents(end - 86_400_000L, end)
+        val start = if (lastQueryTime == 0L) {
+            end - 86_400_000L
+        } else {
+            lastQueryTime
+        }
 
+        val events = usm.queryEvents(start, end)
         val event = UsageEvents.Event()
-        var latestTime = 0L
-        var latestPackage: String? = null
 
         while (events.hasNextEvent()) {
             events.getNextEvent(event)
@@ -96,17 +120,19 @@ class MonitorService : Service() {
                 (Build.VERSION.SDK_INT >= 29 &&
                  event.eventType == UsageEvents.Event.ACTIVITY_RESUMED)
             ) {
-                if (event.timeStamp >= latestTime) {
-                    latestTime = event.timeStamp
-                    latestPackage = event.packageName
-                }
+                latestPackage = event.packageName
             }
         }
+
+        lastQueryTime = end
 
         return latestPackage
     }
 
     private fun sendWarning(appName: String) {
+
+        val prefs = getSharedPreferences("study", MODE_PRIVATE)
+
         val notification = NotificationCompat.Builder(this, channelId)
             .setSmallIcon(android.R.drawable.ic_dialog_alert)
             .setContentTitle("Derse geri dön!")
@@ -120,7 +146,14 @@ class MonitorService : Service() {
         val manager = getSystemService(NotificationManager::class.java)
         manager.notify(2, notification)
 
-        val vibrator = getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
+        // SES
+
+        playWarningSound()
+
+        // TİTREŞİM
+
+        val vibrator = getSystemService(Context.VIBRATOR_SERVICE)
+                as Vibrator
 
         if (vibrator.hasVibrator()) {
             if (Build.VERSION.SDK_INT >= 26) {
@@ -137,8 +170,74 @@ class MonitorService : Service() {
         }
     }
 
+    private fun playWarningSound() {
+
+        val prefs = getSharedPreferences("study", MODE_PRIVATE)
+
+        if (!prefs.getBoolean("sound_enabled", true)) {
+            return
+        }
+
+        val selectedSound = prefs.getInt("warning_sound", 0)
+
+        val tone = ToneGenerator(
+            AudioManager.STREAM_NOTIFICATION,
+            80
+        )
+
+        when (selectedSound) {
+
+            0 -> {
+                tone.startTone(
+                    ToneGenerator.TONE_PROP_BEEP,
+                    300
+                )
+
+                handler.postDelayed({
+                    tone.release()
+                }, 500)
+            }
+
+            1 -> {
+                tone.startTone(
+                    ToneGenerator.TONE_PROP_ACK,
+                    150
+                )
+
+                handler.postDelayed({
+                    tone.startTone(
+                        ToneGenerator.TONE_PROP_ACK,
+                        150
+                    )
+
+                    handler.postDelayed({
+                        tone.release()
+                    }, 300)
+
+                }, 250)
+            }
+
+            2 -> {
+                tone.startTone(
+                    ToneGenerator.TONE_PROP_PROMPT,
+                    500
+                )
+
+                handler.postDelayed({
+                    tone.release()
+                }, 700)
+            }
+
+            else -> {
+                tone.release()
+            }
+        }
+    }
+
     private fun createChannel() {
+
         if (Build.VERSION.SDK_INT >= 26) {
+
             val channel = NotificationChannel(
                 channelId,
                 "Ders Takip",
