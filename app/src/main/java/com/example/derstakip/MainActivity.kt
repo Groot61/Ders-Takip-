@@ -1,422 +1,539 @@
-
 package com.example.derstakip
 
 import android.app.Activity
 import android.app.AppOpsManager
+import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
+import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Bundle
+import android.os.CountDownTimer
 import android.provider.Settings
 import android.view.Gravity
 import android.view.View
 import android.widget.*
+import java.util.concurrent.TimeUnit
 
 class MainActivity : Activity() {
 
-    private lateinit var status: TextView
-    private lateinit var appSpinner: Spinner
-    private lateinit var soundSpinner: Spinner
+    private enum class Tab { HOME, PLAN, POMODORO, STATS }
 
+    private val prefs by lazy { getSharedPreferences("study", MODE_PRIVATE) }
+    private var currentTab = Tab.HOME
     private var apps: List<Pair<String, String>> = emptyList()
+    private var pomodoroTimer: CountDownTimer? = null
+    private var pomodoroRemaining = 0L
+    private var pomodoroRunning = false
 
-    private val bg = Color.rgb(12, 12, 15)
-    private val card = Color.rgb(27, 27, 33)
-    private val red = Color.rgb(235, 30, 50)
-    private val white = Color.WHITE
-    private val gray = Color.rgb(175, 175, 185)
+    private val bg = Color.rgb(32, 35, 41)
+    private val card = Color.rgb(48, 52, 59)
+    private val card2 = Color.rgb(39, 43, 49)
+    private val accent = Color.rgb(182, 92, 101)
+    private val text = Color.rgb(235, 236, 238)
+    private val muted = Color.rgb(169, 174, 182)
+    private val green = Color.rgb(165, 184, 157)
 
-    private val prefs by lazy {
-        getSharedPreferences("study", MODE_PRIVATE)
-    }
+    private lateinit var root: LinearLayout
+    private lateinit var content: LinearLayout
+    private lateinit var titleView: TextView
+    private lateinit var selectedAppView: TextView
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        buildUi()
         loadApps()
-        updateStatus()
+        buildShell()
+        renderTab()
     }
 
-    private fun rounded(color: Int, radius: Float = 20f) =
+    private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
+
+    private fun rounded(color: Int, radius: Int = 18): GradientDrawable =
         GradientDrawable().apply {
             setColor(color)
-            cornerRadius = radius * resources.displayMetrics.density
+            cornerRadius = dp(radius).toFloat()
         }
 
-    private fun makeText(
-        value: String,
-        size: Float,
-        color: Int = white,
-        bold: Boolean = false
-    ) = TextView(this).apply {
-        text = value
-        textSize = size
-        setTextColor(color)
-        if (bold) setTypeface(null, Typeface.BOLD)
+    private fun label(value: String, size: Float = 14f, color: Int = text, bold: Boolean = false): TextView =
+        TextView(this).apply {
+            text = value
+            textSize = size
+            setTextColor(color)
+            if (bold) setTypeface(null, Typeface.BOLD)
+        }
+
+    private fun addGap(parent: LinearLayout, height: Int) {
+        parent.addView(View(this), LinearLayout.LayoutParams(1, dp(height)))
     }
 
-    private fun space(layout: LinearLayout, height: Int) {
-        layout.addView(View(this), LinearLayout.LayoutParams(1, height))
-    }
+    private fun makeButton(caption: String, primary: Boolean = false, onClick: () -> Unit): TextView =
+        TextView(this).apply {
+            text = caption
+            textSize = 15f
+            gravity = Gravity.CENTER
+            setTextColor(text)
+            typeface = Typeface.DEFAULT_BOLD
+            background = rounded(if (primary) accent else card, 15)
+            setPadding(dp(14), dp(14), dp(14), dp(14))
+            setOnClickListener { onClick() }
+        }
 
-    private fun buildUi() {
+    private fun buildShell() {
+        root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(bg)
+            setPadding(dp(18), dp(12), dp(18), dp(8))
+        }
+
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        titleView = label("Ders Takip", 22f, text, true)
+        header.addView(titleView, LinearLayout.LayoutParams(0, dp(52), 1f))
+        val settings = TextView(this).apply {
+            text = "⚙"
+            textSize = 26f
+            gravity = Gravity.CENTER
+            setTextColor(muted)
+            setOnClickListener {
+                currentTab = Tab.STATS
+                renderSettingsDialog()
+            }
+        }
+        header.addView(settings, LinearLayout.LayoutParams(dp(48), dp(48)))
+        root.addView(header)
 
         val scroll = ScrollView(this).apply {
-            setBackgroundColor(bg)
             isFillViewport = true
+            overScrollMode = View.OVER_SCROLL_NEVER
         }
-
-        val layout = LinearLayout(this).apply {
+        content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(24, 35, 24, 30)
+            setPadding(0, dp(12), 0, dp(18))
         }
+        scroll.addView(content)
+        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
 
-        layout.addView(
-            makeText("◉", 48f, red, true).apply {
-                gravity = Gravity.CENTER
-            }
-        )
+        val nav = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            background = rounded(card2, 18)
+            setPadding(dp(4), dp(5), dp(4), dp(5))
+        }
+        addNavItem(nav, "⌂", "Ana Sayfa", Tab.HOME)
+        addNavItem(nav, "▦", "Program", Tab.PLAN)
+        addNavItem(nav, "◷", "Pomodoro", Tab.POMODORO)
+        addNavItem(nav, "▥", "İstatistik", Tab.STATS)
+        root.addView(nav, LinearLayout.LayoutParams(-1, dp(64)))
+        setContentView(root)
+    }
 
-        layout.addView(
-            makeText("DERS TAKİP", 30f, white, true).apply {
-                gravity = Gravity.CENTER
-                letterSpacing = 0.08f
-            }
-        )
-
-        layout.addView(
-            makeText("Hedefine odaklan, başarını artır.", 14f, gray).apply {
-                gravity = Gravity.CENTER
-            }
-        )
-
-        space(layout, 28)
-
-        val statusCard = LinearLayout(this).apply {
+    private fun addNavItem(nav: LinearLayout, symbol: String, caption: String, tab: Tab) {
+        val item = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(22, 22, 22, 22)
-            background = rounded(card)
+            gravity = Gravity.CENTER
+            setPadding(dp(2), dp(5), dp(2), dp(5))
+            setOnClickListener {
+                currentTab = tab
+                renderTab()
+            }
         }
+        val active = currentTab == tab
+        item.addView(label(symbol, 20f, if (active) accent else muted, true).apply {
+            gravity = Gravity.CENTER
+        })
+        item.addView(label(caption, 10f, if (active) text else muted, active).apply {
+            gravity = Gravity.CENTER
+        })
+        nav.addView(item, LinearLayout.LayoutParams(0, -1, 1f))
+    }
 
-        statusCard.addView(makeText("ÇALIŞMA DURUMU", 12f, gray, true))
-
-        status = makeText("Takip kapalı", 23f, gray, true)
-        statusCard.addView(status)
-
-        statusCard.addView(
-            makeText("Ders uygulamandan ayrıldığında seni uyaracağım.", 14f, gray)
-        )
-
-        layout.addView(
-            statusCard,
-            LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            )
-        )
-
-        space(layout, 25)
-
-        layout.addView(makeText("DERS UYGULAMASI", 15f, white, true))
-        space(layout, 8)
-
-        appSpinner = Spinner(this).apply {
-            background = rounded(card, 14f)
-            setPadding(12, 8, 12, 8)
+    private fun renderTab() {
+        content.removeAllViews()
+        titleView.text = when (currentTab) {
+            Tab.HOME -> "Ders Takip"
+            Tab.PLAN -> "Program"
+            Tab.POMODORO -> "Pomodoro"
+            Tab.STATS -> "İstatistik"
         }
-
-        layout.addView(
-            appSpinner,
-            LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, 55
-            )
-        )
-
-        space(layout, 22)
-
-        layout.addView(makeText("UYARI SESİ", 15f, white, true))
-        space(layout, 8)
-
-        soundSpinner = Spinner(this).apply {
-            background = rounded(card, 14f)
-            setPadding(12, 8, 12, 8)
+        when (currentTab) {
+            Tab.HOME -> renderHome()
+            Tab.PLAN -> renderPlan()
+            Tab.POMODORO -> renderPomodoro()
+            Tab.STATS -> renderStats()
         }
+        rebuildNavigation()
+    }
 
-        soundSpinner.adapter = ArrayAdapter(
-            this,
-            android.R.layout.simple_spinner_dropdown_item,
-            listOf(
-                "Ses 1 - Kısa Bip",
-                "Ses 2 - Çift Bip",
-                "Ses 3 - Uzun Ton"
-            )
-        )
+    private fun rebuildNavigation() {
+        val nav = root.getChildAt(2) as? LinearLayout ?: return
+        nav.removeAllViews()
+        addNavItem(nav, "⌂", "Ana Sayfa", Tab.HOME)
+        addNavItem(nav, "▦", "Program", Tab.PLAN)
+        addNavItem(nav, "◷", "Pomodoro", Tab.POMODORO)
+        addNavItem(nav, "▥", "İstatistik", Tab.STATS)
+    }
 
-        soundSpinner.setSelection(
-            prefs.getInt("warning_sound", 0).coerceIn(0, 2)
-        )
+    private fun addCard(): LinearLayout = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        background = rounded(card)
+        setPadding(dp(18), dp(18), dp(18), dp(18))
+    }
 
-        soundSpinner.onItemSelectedListener =
-            object : AdapterView.OnItemSelectedListener {
-                override fun onItemSelected(
-                    parent: AdapterView<*>?,
-                    view: View?,
-                    position: Int,
-                    id: Long
-                ) {
-                    prefs.edit().putInt("warning_sound", position).apply()
+    private fun renderHome() {
+        val running = prefs.getBoolean("running", false)
+        val targetName = prefs.getString("target_name", "Henüz seçilmedi") ?: "Henüz seçilmedi"
+
+        content.addView(label("BUGÜNÜN ÇALIŞMA ÖZETİ", 12f, muted, true))
+        addGap(content, 10)
+
+        val statusCard = addCard()
+        statusCard.addView(label(if (running) "Takip aktif" else "Takip hazır", 14f, muted, true))
+        addGap(statusCard, 8)
+        statusCard.addView(label(if (running) "Ders takibi devam ediyor" else "Bugünkü hedeflerine odaklan.", 22f, text, true))
+        addGap(statusCard, 8)
+        statusCard.addView(label("Çalışma süresi kaydı bir sonraki geliştirme aşamasında eklenecek.", 12f, muted))
+        content.addView(statusCard)
+        addGap(content, 16)
+
+        val appCard = addCard()
+        appCard.addView(label("AKTİF DERS UYGULAMASI", 12f, muted, true))
+        addGap(appCard, 8)
+        selectedAppView = label(targetName, 20f, text, true)
+        appCard.addView(selectedAppView)
+        addGap(appCard, 12)
+        appCard.addView(makeButton("Ders uygulamasını değiştir", false) { openAppPicker() })
+        content.addView(appCard)
+        addGap(content, 16)
+
+        content.addView(makeButton(if (running) "TAKİP ZATEN AKTİF" else "DERSE BAŞLA", true) {
+            startMonitoring()
+        })
+        addGap(content, 9)
+        content.addView(makeButton("DERSİ BİTİR", false) { stopMonitoring() })
+        addGap(content, 18)
+
+        val goals = getGoals()
+        val goalCard = addCard()
+        goalCard.addView(label("BUGÜNKÜ HEDEFLER", 12f, muted, true))
+        addGap(goalCard, 8)
+        goalCard.addView(label(if (goals.isEmpty()) "Henüz hedef eklemedin." else "${goals.count { it.startsWith("1|") }} / ${goals.size} hedef tamamlandı", 17f, text, true))
+        addGap(goalCard, 10)
+        goalCard.addView(makeButton("Hedeflerime git", false) {
+            currentTab = Tab.PLAN
+            renderTab()
+        })
+        content.addView(goalCard)
+    }
+
+    private fun renderPlan() {
+        content.addView(label("GÜNLÜK HEDEFLER", 12f, muted, true))
+        addGap(content, 8)
+        content.addView(label("Hedeflerini ekle; tamamladıklarını işaretle. Haftalık plan şablonu sonraki aşamada eklenecek.", 13f, muted))
+        addGap(content, 14)
+        content.addView(makeButton("+ Yeni hedef ekle", true) { showAddGoalDialog() })
+        addGap(content, 14)
+
+        val goals = getGoals()
+        if (goals.isEmpty()) {
+            val empty = addCard()
+            empty.addView(label("Bugün için henüz hedef yok.", 15f, muted))
+            content.addView(empty)
+        } else {
+            goals.forEachIndexed { index, item ->
+                val parts = item.split("|", limit = 2)
+                val done = parts.getOrNull(0) == "1"
+                val goalText = parts.getOrNull(1) ?: item
+                val row = addCard()
+                val line = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
                 }
-
-                override fun onNothingSelected(parent: AdapterView<*>?) {}
-            }
-
-        layout.addView(
-            soundSpinner,
-            LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, 55
-            )
-        )
-
-        val soundCheck = CheckBox(this).apply {
-            text = "Uyarı sesini etkinleştir"
-            setTextColor(white)
-            buttonTintList =
-                android.content.res.ColorStateList.valueOf(red)
-
-            isChecked = prefs.getBoolean("sound_enabled", true)
-
-            setOnCheckedChangeListener { _, checked ->
-                prefs.edit().putBoolean("sound_enabled", checked).apply()
-            }
-        }
-
-        layout.addView(soundCheck)
-        space(layout, 20)
-
-        val start = Button(this).apply {
-            text = "▶   DERSE BAŞLA"
-            textSize = 16f
-            setTextColor(white)
-            isAllCaps = false
-            background = rounded(red, 18f)
-            setOnClickListener { startMonitoring() }
-        }
-
-        layout.addView(
-            start,
-            LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, 60
-            )
-        )
-
-        space(layout, 10)
-
-        val stop = Button(this).apply {
-            text = "■   DERSİ BİTİR"
-            textSize = 15f
-            setTextColor(white)
-            isAllCaps = false
-            background = rounded(card, 18f)
-
-            setOnClickListener {
-                prefs.edit().putBoolean("running", false).apply()
-                stopService(Intent(this@MainActivity, MonitorService::class.java))
-                updateStatus()
-                Toast.makeText(
-                    this@MainActivity,
-                    "Ders takibi bitirildi.",
-                    Toast.LENGTH_SHORT
-                ).show()
+                val check = CheckBox(this).apply {
+                    buttonTintList = ColorStateList.valueOf(if (done) green else accent)
+                    isChecked = done
+                    setOnCheckedChangeListener { _, checked ->
+                        val updated = getGoals().toMutableList()
+                        updated[index] = (if (checked) "1|" else "0|") + goalText
+                        saveGoals(updated)
+                        renderTab()
+                    }
+                }
+                line.addView(check)
+                line.addView(label(goalText, 15f, if (done) green else text, !done), LinearLayout.LayoutParams(0, -2, 1f))
+                val remove = TextView(this).apply {
+                    text = "×"
+                    textSize = 24f
+                    setTextColor(muted)
+                    setPadding(dp(10), 0, 0, 0)
+                    setOnClickListener {
+                        AlertDialog.Builder(this@MainActivity)
+                            .setMessage("Bu hedef silinsin mi?")
+                            .setNegativeButton("Vazgeç", null)
+                            .setPositiveButton("Sil") { _, _ ->
+                                val updated = getGoals().toMutableList()
+                                if (index in updated.indices) updated.removeAt(index)
+                                saveGoals(updated)
+                                renderTab()
+                            }.show()
+                    }
+                }
+                line.addView(remove)
+                row.addView(line)
+                content.addView(row)
+                addGap(content, 8)
             }
         }
+    }
 
-        layout.addView(
-            stop,
-            LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, 55
-            )
-        )
+    private fun renderPomodoro() {
+        val work = prefs.getInt("work_minutes", 45)
+        val rest = prefs.getInt("break_minutes", 10)
+        content.addView(label("KENDİ ÇALIŞMA DÖNGÜNÜ OLUŞTUR", 12f, muted, true))
+        addGap(content, 12)
+        val settingsCard = addCard()
+        settingsCard.addView(label("Çalışma süresi (dakika)", 14f, muted))
+        val workInput = numberInput(work)
+        settingsCard.addView(workInput)
+        addGap(settingsCard, 12)
+        settingsCard.addView(label("Mola süresi (dakika)", 14f, muted))
+        val restInput = numberInput(rest)
+        settingsCard.addView(restInput)
+        addGap(settingsCard, 12)
+        settingsCard.addView(makeButton("Süreleri kaydet", false) {
+            val w = workInput.text.toString().toIntOrNull()?.coerceIn(1, 240) ?: 45
+            val r = restInput.text.toString().toIntOrNull()?.coerceIn(1, 90) ?: 10
+            prefs.edit().putInt("work_minutes", w).putInt("break_minutes", r).apply()
+            pomodoroTimer?.cancel()
+            pomodoroRunning = false
+            pomodoroRemaining = w * 60_000L
+            renderTab()
+            Toast.makeText(this, "Süreler kaydedildi.", Toast.LENGTH_SHORT).show()
+        })
+        content.addView(settingsCard)
+        addGap(content, 16)
 
-        space(layout, 20)
-
-        val permission = Button(this).apply {
-            text = "⚙   İZİN AYARLARI"
-            textSize = 13f
-            setTextColor(white)
-            isAllCaps = false
-            background = rounded(card, 16f)
-
-            setOnClickListener {
-                startActivity(
-                    Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)
-                )
+        val timerCard = addCard()
+        timerCard.gravity = Gravity.CENTER
+        timerCard.addView(label("ÇALIŞMA ZAMANLAYICISI", 12f, muted, true))
+        addGap(timerCard, 12)
+        if (pomodoroRemaining <= 0L) pomodoroRemaining = work * 60_000L
+        val timerText = label(formatTime(pomodoroRemaining), 42f, text, true)
+        timerText.gravity = Gravity.CENTER
+        timerCard.addView(timerText)
+        addGap(timerCard, 14)
+        timerCard.addView(makeButton(if (pomodoroRunning) "DURAKLAT" else "BAŞLAT", true) {
+            if (pomodoroRunning) {
+                pomodoroTimer?.cancel()
+                pomodoroRunning = false
+                renderTab()
+            } else {
+                startPomodoro(timerText)
             }
-        }
+        })
+        addGap(timerCard, 8)
+        timerCard.addView(makeButton("SIFIRLA", false) {
+            pomodoroTimer?.cancel()
+            pomodoroRunning = false
+            pomodoroRemaining = prefs.getInt("work_minutes", 45) * 60_000L
+            renderTab()
+        })
+        content.addView(timerCard)
+        addGap(content, 10)
+        content.addView(label("Bu sayaç çalışma ve mola sürelerini yönetir; uygulama kullanım süresi takibinden bağımsızdır.", 12f, muted))
+    }
 
-        layout.addView(
-            permission,
-            LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, 52
-            )
-        )
+    private fun numberInput(value: Int): EditText = EditText(this).apply {
+        setText(value.toString())
+        setTextColor(text)
+        textSize = 18f
+        inputType = android.text.InputType.TYPE_CLASS_NUMBER
+        setSingleLine(true)
+        background = rounded(card2, 12)
+        setPadding(dp(12), dp(8), dp(12), dp(8))
+    }
 
-        space(layout, 10)
-
-        val overlayPermission = Button(this).apply {
-            text = "EKRAN ÜZERİNDE GÖSTERME İZNİ"
-            textSize = 12f
-            setTextColor(white)
-            isAllCaps = false
-            background = rounded(card, 16f)
-
-            setOnClickListener {
-                openOverlaySettings()
+    private fun startPomodoro(view: TextView) {
+        if (pomodoroRemaining <= 0L) pomodoroRemaining = prefs.getInt("work_minutes", 45) * 60_000L
+        pomodoroRunning = true
+        pomodoroTimer = object : CountDownTimer(pomodoroRemaining, 1000L) {
+            override fun onTick(millisUntilFinished: Long) {
+                pomodoroRemaining = millisUntilFinished
+                view.text = formatTime(millisUntilFinished)
             }
+            override fun onFinish() {
+                pomodoroRemaining = 0L
+                pomodoroRunning = false
+                view.text = "00:00"
+                Toast.makeText(this@MainActivity, "Çalışma süresi tamamlandı. Mola verebilirsin.", Toast.LENGTH_LONG).show()
+            }
+        }.start()
+    }
+
+    private fun renderStats() {
+        val cardView = addCard()
+        cardView.addView(label("İSTATİSTİKLER", 12f, muted, true))
+        addGap(cardView, 10)
+        cardView.addView(label("Otomatik uygulama süresi kaydı henüz bağlanmadı.", 17f, text, true))
+        addGap(cardView, 8)
+        cardView.addView(label("Bir sonraki aşamada seçtiğin ders uygulamasında geçirdiğin süre günlük ve haftalık olarak kaydedilecek.", 13f, muted))
+        content.addView(cardView)
+        addGap(content, 14)
+        val goals = getGoals()
+        val done = goals.count { it.startsWith("1|") }
+        val summary = addCard()
+        summary.addView(label("HEDEF DURUMU", 12f, muted, true))
+        addGap(summary, 8)
+        summary.addView(label("$done / ${goals.size} hedef tamamlandı", 22f, text, true))
+        content.addView(summary)
+        addGap(content, 14)
+        content.addView(makeButton("Ayarları aç", false) { renderSettingsDialog() })
+    }
+
+    private fun renderSettingsDialog() {
+        val options = arrayOf("Ders uygulamasını seç", "Kullanım erişimi izni", "Ekran üzerinde gösterme izni", "Uyarı sesi")
+        AlertDialog.Builder(this)
+            .setTitle("Ayarlar")
+            .setItems(options) { _, which ->
+                when (which) {
+                    0 -> openAppPicker()
+                    1 -> startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
+                    2 -> openOverlaySettings()
+                    3 -> showSoundSettings()
+                }
+            }.show()
+    }
+
+    private fun showSoundSettings() {
+        val choices = arrayOf("Kısa bip", "Çift bip", "Uzun ton")
+        AlertDialog.Builder(this)
+            .setTitle("Uyarı sesi")
+            .setSingleChoiceItems(choices, prefs.getInt("warning_sound", 0)) { dialog, which ->
+                prefs.edit().putInt("warning_sound", which).apply()
+                dialog.dismiss()
+            }
+            .setNegativeButton("Kapat", null)
+            .show()
+    }
+
+    private fun openAppPicker() {
+        if (apps.isEmpty()) loadApps()
+        if (apps.isEmpty()) {
+            Toast.makeText(this, "Cihazda seçilebilir uygulama bulunamadı.", Toast.LENGTH_LONG).show()
+            return
         }
-
-        layout.addView(
-            overlayPermission,
-            LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, 52
-            )
-        )
-
-        space(layout, 28)
-
-        layout.addView(
-            makeText("DERS TAKİP  •  ODAKLAN VE BAŞAR", 11f, gray)
-                .apply { gravity = Gravity.CENTER }
-        )
-
-        scroll.addView(layout)
-        setContentView(scroll)
+        val names = apps.map { it.first }.toTypedArray()
+        val current = prefs.getString("target_package", null)
+        val checked = apps.indexOfFirst { it.second == current }.coerceAtLeast(0)
+        AlertDialog.Builder(this)
+            .setTitle("Ders uygulamanı seç")
+            .setSingleChoiceItems(names, checked) { dialog, which ->
+                val chosen = apps[which]
+                prefs.edit().putString("target_package", chosen.second).putString("target_name", chosen.first).apply()
+                dialog.dismiss()
+                renderTab()
+            }
+            .setNegativeButton("İptal", null)
+            .show()
     }
 
     private fun loadApps() {
         val pm = packageManager
-
-        apps = pm.getInstalledApplications(PackageManager.GET_META_DATA)
-            .filter {
-                pm.getLaunchIntentForPackage(it.packageName) != null &&
-                    it.packageName != packageName
-            }
-            .map {
-                pm.getApplicationLabel(it).toString() to it.packageName
-            }
+        apps = pm.getInstalledApplications(0)
+            .filter { pm.getLaunchIntentForPackage(it.packageName) != null && it.packageName != packageName }
+            .map { pm.getApplicationLabel(it).toString() to it.packageName }
             .sortedBy { it.first.lowercase() }
+    }
 
-        val labels = if (apps.isEmpty()) {
-            listOf("Uygulama bulunamadı")
-        } else {
-            apps.map { it.first }
+    private fun startMonitoring() {
+        if (prefs.getString("target_package", null).isNullOrBlank()) {
+            openAppPicker()
+            Toast.makeText(this, "Önce ders uygulaması seç.", Toast.LENGTH_SHORT).show()
+            return
         }
+        if (!hasUsagePermission()) {
+            AlertDialog.Builder(this)
+                .setMessage("Ders takibi için Kullanım Erişimi iznini açmalısın.")
+                .setPositiveButton("Ayarları aç") { _, _ -> startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) }
+                .setNegativeButton("İptal", null).show()
+            return
+        }
+        if (!Settings.canDrawOverlays(this)) {
+            AlertDialog.Builder(this)
+                .setMessage("30 saniyelik uyarı penceresi için ekran üzerinde gösterme izni gerekli.")
+                .setPositiveButton("İzin ver") { _, _ -> openOverlaySettings() }
+                .setNegativeButton("İptal", null).show()
+            return
+        }
+        prefs.edit().putBoolean("running", true).apply()
+        val intent = Intent(this, MonitorService::class.java)
+        if (android.os.Build.VERSION.SDK_INT >= 26) startForegroundService(intent) else startService(intent)
+        renderTab()
+        Toast.makeText(this, "Ders takibi başlatıldı.", Toast.LENGTH_SHORT).show()
+    }
 
-        appSpinner.adapter = ArrayAdapter(
-            this,
-            android.R.layout.simple_spinner_dropdown_item,
-            labels
-        )
+    private fun stopMonitoring() {
+        prefs.edit().putBoolean("running", false).apply()
+        stopService(Intent(this, MonitorService::class.java))
+        renderTab()
+        Toast.makeText(this, "Ders takibi durduruldu.", Toast.LENGTH_SHORT).show()
     }
 
     private fun hasUsagePermission(): Boolean {
         val ops = getSystemService(Context.APP_OPS_SERVICE) as AppOpsManager
-
-        return ops.checkOpNoThrow(
-            AppOpsManager.OPSTR_GET_USAGE_STATS,
-            android.os.Process.myUid(),
-            packageName
-        ) == AppOpsManager.MODE_ALLOWED
+        return ops.checkOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, android.os.Process.myUid(), packageName) == AppOpsManager.MODE_ALLOWED
     }
 
     private fun openOverlaySettings() {
         if (Settings.canDrawOverlays(this)) {
-            Toast.makeText(this, "İzin zaten açık.", Toast.LENGTH_SHORT).show()
-            return
+            Toast.makeText(this, "Ekran üzerinde gösterme izni açık.", Toast.LENGTH_SHORT).show()
+        } else {
+            startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
         }
-
-        startActivity(
-            Intent(
-                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                Uri.parse("package:$packageName")
-            )
-        )
     }
 
-    private fun startMonitoring() {
-        if (apps.isEmpty()) {
-            Toast.makeText(this, "Uygulama bulunamadı.", Toast.LENGTH_LONG).show()
-            return
-        }
+    private fun getGoals(): List<String> =
+        prefs.getStringSet("daily_goals", emptySet())?.toList()?.sorted() ?: emptyList()
 
-        if (!hasUsagePermission()) {
-            Toast.makeText(
-                this,
-                "Önce kullanım erişimi iznini aç.",
-                Toast.LENGTH_LONG
-            ).show()
-
-            startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
-            return
-        }
-
-        if (!Settings.canDrawOverlays(this)) {
-            Toast.makeText(
-                this,
-                "Önce ekran üzerinde gösterme iznini aç.",
-                Toast.LENGTH_LONG
-            ).show()
-
-            openOverlaySettings()
-            return
-        }
-
-        val selected = apps[appSpinner.selectedItemPosition]
-
-        prefs.edit()
-            .putString("target_package", selected.second)
-            .putString("target_name", selected.first)
-            .putBoolean("running", true)
-            .apply()
-
-        val intent = Intent(this, MonitorService::class.java)
-
-        if (android.os.Build.VERSION.SDK_INT >= 26) {
-            startForegroundService(intent)
-        } else {
-            startService(intent)
-        }
-
-        updateStatus()
-
-        Toast.makeText(
-            this,
-            "${selected.first} için takip başladı.",
-            Toast.LENGTH_SHORT
-        ).show()
+    private fun saveGoals(goals: List<String>) {
+        prefs.edit().putStringSet("daily_goals", goals.toSet()).apply()
     }
 
-    private fun updateStatus() {
-        val running = prefs.getBoolean("running", false)
-        val target = prefs.getString("target_name", "Ders uygulaması")
-
-        status.text = if (running) {
-            "● TAKİP AKTİF\n$target"
-        } else {
-            "● TAKİP KAPALI"
+    private fun showAddGoalDialog() {
+        val input = EditText(this).apply {
+            hint = "Örn. Fonksiyonlar - 4 saat"
+            setTextColor(text)
+            setHintTextColor(muted)
         }
+        AlertDialog.Builder(this)
+            .setTitle("Yeni günlük hedef")
+            .setView(input)
+            .setNegativeButton("İptal", null)
+            .setPositiveButton("Ekle") { _, _ ->
+                val value = input.text.toString().trim()
+                if (value.isNotEmpty()) {
+                    saveGoals(getGoals() + "0|$value")
+                    renderTab()
+                }
+            }.show()
+    }
 
-        status.setTextColor(
-            if (running) Color.rgb(70, 220, 140) else gray
-        )
+    private fun formatTime(ms: Long): String {
+        val total = TimeUnit.MILLISECONDS.toSeconds(ms).coerceAtLeast(0)
+        return String.format("%02d:%02d", total / 60, total % 60)
     }
 
     override fun onResume() {
         super.onResume()
-        if (::status.isInitialized) updateStatus()
+        if (::content.isInitialized) renderTab()
+    }
+
+    override fun onDestroy() {
+        pomodoroTimer?.cancel()
+        super.onDestroy()
     }
 }
