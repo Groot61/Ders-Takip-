@@ -32,6 +32,9 @@ class MainActivity : Activity() {
     private var pomodoroTimer: CountDownTimer? = null
     private var pomodoroRemaining = 0L
     private var pomodoroRunning = false
+    private var pomodoroIsBreak = false
+    private var pomodoroPhaseLabel: TextView? = null
+    private var pomodoroDescription: TextView? = null
 
     private val bg = Color.rgb(16, 28, 45)
     private val card = Color.rgb(27, 45, 69)
@@ -499,12 +502,16 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER
             setPadding(dp(22), dp(26), dp(22), dp(24))
         }
-        timerCard.addView(label(if (pomodoroRunning) "ODAKLANMAYA DEVAM ET" else "ÇALIŞMA SEANSI", 11f, Color.rgb(211, 228, 246), true))
+        val phaseLabel = label(if (pomodoroIsBreak) "MOLA ZAMANI" else if (pomodoroRunning) "ODAKLANMAYA DEVAM ET" else "ÇALIŞMA SEANSI", 11f, Color.rgb(211, 228, 246), true)
+        pomodoroPhaseLabel = phaseLabel
+        timerCard.addView(phaseLabel)
         addGap(timerCard, 18)
         val timerText = label(formatTime(pomodoroRemaining), 48f, Color.WHITE, true).apply { gravity = Gravity.CENTER }
         timerCard.addView(timerText)
         addGap(timerCard, 6)
-        timerCard.addView(label("Çalışma süresi", 13f, Color.rgb(211, 228, 246)).apply { gravity = Gravity.CENTER })
+        val phaseDescription = label(if (pomodoroIsBreak) "Mola süresi" else "Çalışma süresi", 13f, Color.rgb(211, 228, 246)).apply { gravity = Gravity.CENTER }
+        pomodoroDescription = phaseDescription
+        timerCard.addView(phaseDescription)
         addGap(timerCard, 22)
         timerCard.addView(makeButton(if (pomodoroRunning) "DURAKLAT" else "BAŞLAT", true) {
             if (pomodoroRunning) {
@@ -517,6 +524,7 @@ class MainActivity : Activity() {
         timerCard.addView(makeButton("SIFIRLA", false) {
             pomodoroTimer?.cancel()
             pomodoroRunning = false
+            pomodoroIsBreak = false
             pomodoroRemaining = prefs.getInt("work_minutes", 45) * 60_000L
             renderTab()
         })
@@ -556,6 +564,7 @@ class MainActivity : Activity() {
             prefs.edit().putInt("work_minutes", w).putInt("break_minutes", r).apply()
             pomodoroTimer?.cancel()
             pomodoroRunning = false
+            pomodoroIsBreak = false
             pomodoroRemaining = w * 60_000L
             renderTab()
             Toast.makeText(this, "Süreler kaydedildi.", Toast.LENGTH_SHORT).show()
@@ -738,20 +747,36 @@ class MainActivity : Activity() {
     }
 
     private fun startPomodoro(view: TextView) {
-        if (pomodoroRemaining <= 0L) pomodoroRemaining = prefs.getInt("work_minutes", 45) * 60_000L
+        if (pomodoroRemaining <= 0L) {
+            pomodoroRemaining = (if (pomodoroIsBreak) prefs.getInt("break_minutes", 10) else prefs.getInt("work_minutes", 45)) * 60_000L
+        }
         pomodoroRunning = true
-        SoundEffects.play(this, "work_start")
+        SoundEffects.play(this, if (pomodoroIsBreak) "break_start" else "work_start")
+        pomodoroPhaseLabel?.text = if (pomodoroIsBreak) "MOLA ZAMANI" else "ODAKLANMAYA DEVAM ET"
+        pomodoroDescription?.text = if (pomodoroIsBreak) "Mola süresi" else "Çalışma süresi"
         pomodoroTimer = object : CountDownTimer(pomodoroRemaining, 1000L) {
             override fun onTick(millisUntilFinished: Long) {
                 pomodoroRemaining = millisUntilFinished
                 view.text = formatTime(millisUntilFinished)
             }
             override fun onFinish() {
-                pomodoroRemaining = 0L
                 pomodoroRunning = false
-                view.text = "00:00"
-                SoundEffects.play(this@MainActivity, "break_start")
-                Toast.makeText(this@MainActivity, "Çalışma süresi tamamlandı. Mola verebilirsin.", Toast.LENGTH_LONG).show()
+                if (!pomodoroIsBreak) {
+                    pomodoroIsBreak = true
+                    pomodoroRemaining = prefs.getInt("break_minutes", 10) * 60_000L
+                    pomodoroPhaseLabel?.text = "MOLA ZAMANI"
+                    pomodoroDescription?.text = "Biraz dinlen."
+                    Toast.makeText(this@MainActivity, "Çalışma tamamlandı. Mola başladı.", Toast.LENGTH_LONG).show()
+                    startPomodoro(view)
+                } else {
+                    pomodoroIsBreak = false
+                    pomodoroRemaining = prefs.getInt("work_minutes", 45) * 60_000L
+                    view.text = formatTime(pomodoroRemaining)
+                    pomodoroPhaseLabel?.text = "MOLA TAMAMLANDI"
+                    pomodoroDescription?.text = "Yeni çalışma seansına hazırsın."
+                    SoundEffects.play(this@MainActivity, "break_end")
+                    Toast.makeText(this@MainActivity, "Mola tamamlandı. Hazır olduğunda yeni seansa başla.", Toast.LENGTH_LONG).show()
+                }
             }
         }.start()
     }
